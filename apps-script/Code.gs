@@ -4,6 +4,8 @@
  * Speichert die Einträge der PWA in einem Google Sheet (Setups, Rückmeldungen, Wartung,
  * Stand, SelfBike-Diagnose, Rad-Ausstattung), holt KI-Tipps von Claude und liefert Daten für Home Assistant.
  *
+ * Zwei Dateien im Apps-Script-Projekt: Code.gs (diese) und Wartung.gs (aus der App erzeugt, rechnet die Fälligkeit).
+ *
  * Skripteigenschaften (Projekteinstellungen → Skripteigenschaften):
  *   APP_TOKEN          – wird von einrichten() erzeugt; in PWA und HA eintragen
  *   ANTHROPIC_API_KEY  – dein Claude-API-Key (sk-ant-…)
@@ -12,9 +14,10 @@
  *   BELEGE_ORDNER_ID   – Drive-Ordner für Rechnungen/Protokolle, wird von einrichten() angelegt
  *
  * Einmalig im Editor die Funktion einrichten() ausführen.
+ * Neuen Token erzeugen: Funktion tokenErneuern() ausführen (danach App und Home Assistant anpassen).
  */
 
-const VERSION = '1.4.1';
+const VERSION = '1.5.0';
 const NAME_SHEET = 'eMTB-Logbuch';
 const NAME_BELEGE = 'eMTB-Logbuch Belege';
 const STANDARD_MODELL = 'claude-sonnet-5-5';
@@ -64,6 +67,18 @@ function namenAktualisieren_(ss) {
   ordner.setDescription('Rechnungen, Bosch-Diagnoseprotokolle und Fotos aus der App „eMTB-Logbuch“');
 }
 
+/** Erzeugt einen neuen APP_TOKEN. Der alte gilt danach nicht mehr – App (Mehr → Backend) und
+ *  Home Assistant (secrets.yaml) mit dem neuen Token verbinden. Token steht im Ausführungsprotokoll. */
+function tokenErneuern() {
+  const token = Utilities.getUuid().replace(/-/g, '');
+  PROPS.setProperty('APP_TOKEN', token);
+  Logger.log('Neuer APP_TOKEN: ' + token);
+  Logger.log('Jetzt eintragen: App → Mehr → Backend (Token) und in Home Assistant secrets.yaml (3 Zeilen emtb_logbuch_…).');
+}
+
+/** Testet die Fälligkeitsberechnung aus dem Editor heraus. */
+function testFaellig() { Logger.log(JSON.stringify(faelligFuerHa_(), null, 2)); }
+
 /** Testet den Claude-Zugang aus dem Editor heraus. */
 function testKi() {
   const r = kiTipp_('FAHRERPROFIL\n- 186 cm, 95 kg\n\nAKTIVES SETUP: „Test“\n- gabel.druck_psi = 85 psi   [Gabel · Luftdruck]\n- gabel.sag_pct = 14 %   [Gabel · Sag]\n\nERLAUBTE PFADE FÜR ÄNDERUNGEN (Pfad · Bedeutung · Typ):\n- gabel.druck_psi · Gabel · Luftdruck · Zahl in psi\n\nRÜCKMELDUNG DES FAHRERS\nGabel vorne zu hart, nutzt den Federweg nicht');
@@ -81,6 +96,7 @@ function doGet(e) {
       case 'alle': return { records: alleRecords_() };
       case 'aktiv': return aktivFuerHa_();
       case 'wartung': return wartungFuerHa_();
+      case 'faellig': return faelligFuerHa_();
       default: throw new Error('Unbekannte Aktion: ' + p.action);
     }
   });
@@ -90,12 +106,15 @@ function doPost(e) {
   return antwort_(() => {
     let body;
     try { body = JSON.parse(e.postData.contents); } catch (x) { throw new Error('Ungültiger Request (kein JSON)'); }
-    pruefeToken_(body.token);
+    // Token im JSON (App) oder als ?token=… in der URL (Home Assistant rest_command)
+    pruefeToken_(body.token || ((e && e.parameter) || {}).token);
     switch (body.action) {
       case 'upsert': return { gespeichert: upsert_(body.records || []) };
       case 'beleg': return { beleg: belegSpeichern_(body) };
       case 'beleg_loeschen': return { geloescht: belegLoeschen_(body.id) };
       case 'stand': return standSpeichern_(body);
+      case 'erledigt': return erledigtEintragen_(body);
+      case 'wirkung': return wirkungEintragen_(body);
       case 'ki': {
         if (!body.nachricht || String(body.nachricht).length > 60000) throw new Error('Nachricht fehlt oder ist zu lang');
         return kiTipp_(String(body.nachricht));
@@ -332,6 +351,81 @@ function wartungFuerHa_() {
     termine: { uebergabe_datum: p.uebergabe_datum || null, rechnung_datum: p.rechnung_datum || null, flowplus_datum: p.flowplus_datum || null, eingelagert_seit: p.eingelagert_seit || null },
     zuletzt: zuletzt,
   };
+}
+
+/* ============================ Fälligkeit für Home Assistant (ab 1.5.0) ============================ */
+
+/** Füllt den App-Speicher (Wartung.gs) mit den Datensätzen aus dem Sheet. */
+function wartungLaden_() {
+  const recs = {};
+  alleRecords_().forEach(r => { recs[r.id] = r; });
+  store.records = recs;
+  return recs;
+}
+
+/** Offene Rückmeldung: KI-Vorschlag übernommen, Wirkung noch nicht eingetragen (wie die Karte in der App). */
+function offeneWirkung_() {
+  const fb = Object.values(store.records)
+    .filter(r => r.typ === 'feedback' && !r.geloescht && r.data.status === 'übernommen' && !r.data.wirkung)
+    .sort((a, b) => b.created.localeCompare(a.created))[0];
+  if (!fb) return null;
+  const ki = fb.data.ki || {};
+  const vorschlag = (ki.aenderungen || []).map(v => v.pfad + ' → ' + v.nach + (v.einheit ? ' ' + v.einheit : '')).join(' · ');
+  return { id: fb.id, text: String(fb.data.text || '').slice(0, 200), diagnose: String(ki.diagnose || '').slice(0, 300), vorschlag: vorschlag.slice(0, 300), datum: fb.created };
+}
+
+/** Alle Wartungsaufgaben mit Status, wie die App sie unter „Wartung“ zeigt. */
+function faelligFuerHa_() {
+  wartungLaden_();
+  const aufgaben = baueAufgaben(rad());
+  const ctx = wartungCtx();
+  const liste = aufgaben.map(a => faelligkeit(a, ctx))
+    .sort((x, y) => STATUS_ORDNUNG.indexOf(x.status) - STATUS_ORDNUNG.indexOf(y.status) || x.rest - y.rest)
+    .map(x => ({ id: x.a.id, titel: x.a.t, status: x.status, status_text: STATUS_TEXT[x.status], text: x.text, intervall: intervallText(x.a), wer: x.a.wer, werkstatt: !!x.a.werkstatt }));
+  const s = aktuellerStand();
+  return {
+    zeit: new Date().toISOString(),
+    stand: { km: s.km, motorstunden: s.h, zeit: s.zeit, quelle: s.quelle },
+    anzahl: { ueberfaellig: liste.filter(x => x.status === 'ueberfaellig').length, bald: liste.filter(x => x.status === 'bald').length },
+    aufgaben: liste,
+    offene_wirkung: offeneWirkung_(),
+  };
+}
+
+/** „Erledigt“ aus Telegram: Eintrag wie „Erledigt eintragen“ in der App – heute, aktueller Stand, Standard-Werkstatt bzw. privat.
+ *  Messwerte, Kosten und Belege ergänzt Gregor später in der App. */
+function erledigtEintragen_(b) {
+  wartungLaden_();
+  const a = baueAufgaben(rad()).find(x => x.id === String(b.aufgabe || ''));
+  if (!a) throw new Error('Unbekannte Aufgabe: ' + b.aufgabe);
+  if (a.ohneIntervall || a.mitInspektion) throw new Error(a.id + ' hat kein Intervall – bitte in der App eintragen');
+  const s = aktuellerStand();
+  const jetzt = new Date().toISOString();
+  const d = {
+    aufgabe: a.id, titel: '', datum: heuteIso(), km: s.km, motorstunden: s.h,
+    wer: werStandard(a), wer_frei: null, kosten_eur: null,
+    serviceheft: false, huk: false, verschleissgrenze: false, messwerte: {},
+    notiz: String(b.notiz || 'per Telegram als erledigt eingetragen').slice(0, 200), belege: [],
+  };
+  const id = 'w_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  upsert_([{ id: id, typ: 'wartung', created: jetzt, updated: jetzt, data: d }]);
+  return { id: id, aufgabe: a.id, titel: a.t, datum: d.datum, km: d.km, motorstunden: d.motorstunden, wer: d.wer };
+}
+
+/** Wirkung nach der Testfahrt (Telegram „Wie lief's?“) – wie die Knöpfe in der App. */
+function wirkungEintragen_(b) {
+  const wert = String(b.wert || '');
+  if (WIRKUNGEN.indexOf(wert) < 0) throw new Error('Wirkung ungültig: ' + wert);
+  wartungLaden_();
+  const fb = store.records[String(b.id || '')];
+  if (!fb || fb.typ !== 'feedback' || fb.geloescht) throw new Error('Rückmeldung nicht gefunden');
+  if (fb.data.wirkung) return { id: fb.id, wirkung: fb.data.wirkung, schon_eingetragen: true };
+  const jetzt = new Date().toISOString();
+  fb.data.wirkung = wert;
+  fb.data.wirkung_notiz = b.notiz ? String(b.notiz).slice(0, 200) : null;
+  fb.data.wirkung_am = jetzt;
+  upsert_([{ id: fb.id, typ: 'feedback', created: fb.created, updated: jetzt, data: fb.data }]);
+  return { id: fb.id, wirkung: wert };
 }
 
 /* ============================ Claude ============================ */

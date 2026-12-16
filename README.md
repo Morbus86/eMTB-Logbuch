@@ -33,6 +33,8 @@ Logbuch für Setup, Wartung und Diagnose eines E-Mountainbikes: Fahrwerk, Reifen
   - **Namensumstellung 1.5.2:** Repo, Adresse, Speicher-Schlüssel, Cache, Export-Kennung, Sheet, Belege-Ordner und HA-Entitäten heißen jetzt „eMTB-Logbuch“. Beim ersten Start übernimmt die App die Daten aus dem alten Browser-Speicher (gleiche Domain) und meldet den Service Worker der alten Adresse ab. Sicherungen von vor 1.5.2 lassen sich weiter importieren. Die installierte App muss nach dem Umzug der Adresse einmal neu installiert werden.
   - Update 1.5.0 → 1.5.1 betrifft nur die App (`app.js`, `index.html`, `styles.css`, `sw.js`, neu `qrcode.js`). `Code.gs` bleibt 1.4.0. Der Service Worker räumt nur noch eigene Caches (`cgs-…`) auf und lässt `/julian/` in Ruhe.
 - **Home Assistant:** Ein REST-Sensor holt das aktive Setup mit allen Werten.
+  - **Seit Backend 1.5.0:** Das Backend rechnet die Fälligkeit aller Wartungsaufgaben **genau wie die App** (`apps-script/Wartung.gs`, automatisch aus `app.js`, `rad.js` und `wartung.js` erzeugt – `node tools/wartung_gs.mjs`). HA bekommt sie als `sensor.emtb_logbuch_wartung`, schickt km und Motorstunden aus der Bosch-Cloud ans Logbuch und meldet sich über den eMTB-Bot: Wochenüberblick sonntags 18:30 (nur wenn etwas fällig ist) mit „erledigt“-Knöpfen, `/wartung`, `/setup`, `/stand`, „Wie lief's?“ nach jeder Fahrt (Wirkung landet in der App), Erinnerung 2 Tage vor der Erstinspektion, Meldung wenn der Akku voll ist.
+  - Per Telegram als erledigt markierte Aufgaben erscheinen in der App mit Datum, km, Motorstunden und der Notiz „per Telegram als erledigt eingetragen“. Messwerte, Kosten und Belege dort ergänzen.
 - **Wartung** (Tab „Wartung“):
   - Aufgaben **W01–W18** aus dem Wartungsplan (W13 entfällt beim Race 800) mit Fälligkeit nach km, Motorstunden oder Zeit. Es gilt, was zuerst eintritt.
   - **W14 Dichtmilch nachfüllen** (seit 1.4.1): aktiv bei Reifen-System „Schlauch + Dichtmilch“ (alle 2.000 km oder 3 Monate) oder „Tubeless“ (alle 24 Wochen). Die Füllmenge je Reifen aus **Mehr → Profil** steht in der Aufgabe. Die Erstbefüllung als „Erledigt“ eintragen, ab da läuft das Intervall.
@@ -56,7 +58,7 @@ Logbuch für Setup, Wartung und Diagnose eines E-Mountainbikes: Fahrwerk, Reifen
 ### 1. Backend (Google Apps Script)
 
 1. Auf [script.google.com](https://script.google.com) ein neues Projekt „eMTB-Logbuch“ anlegen.
-2. Den Inhalt von `apps-script/Code.gs` in `Code.gs` einfügen und speichern.
+2. Den Inhalt von `apps-script/Code.gs` in `Code.gs` einfügen. Ab 1.5.0 zusätzlich eine zweite Datei anlegen (**+ → Skript**, Name `Wartung`) und den Inhalt von `apps-script/Wartung.gs` einfügen. Speichern.
 3. Unter **Projekteinstellungen → Skripteigenschaften** die Eigenschaft `ANTHROPIC_API_KEY` mit deinem Claude-API-Key anlegen. Das kann derselbe Key wie beim Dienstplan sein.
    - Optional: `MODEL`. Standard ist `claude-sonnet-5-5`, günstiger ist `claude-haiku-5-5`.
 4. Im Editor die Funktion **`einrichten`** auswählen, ausführen und die Berechtigungen bestätigen.
@@ -68,17 +70,16 @@ Logbuch für Setup, Wartung und Diagnose eines E-Mountainbikes: Fahrwerk, Reifen
    - Danach die **Web-App-URL** (endet auf `/exec`) kopieren.
 
 **Wenn du `Code.gs` später änderst** (z. B. nach einem Update hier im Repo):
-1. Den Code komplett ersetzen und speichern.
+1. Den Code komplett ersetzen und speichern – `Code.gs` und `Wartung.gs` (seit 1.5.0). `Wartung.gs` nie von Hand ändern, sondern neu erzeugen: `npm i --no-save acorn && node tools/wartung_gs.mjs`.
 2. Die Funktion **`einrichten`** erneut ausführen. Ab Version 1.2 fragt Google dabei einmal nach Zugriff auf **Google Drive**, das ist für die Belege nötig. Vorhandene Daten bleiben erhalten. Ab 1.4.1 benennt `einrichten` Sheet und Belege-Ordner in „eMTB-Logbuch“ bzw. „eMTB-Logbuch Belege“ um (IDs und Beleg-Links bleiben).
 3. **Bereitstellen → Bereitstellungen verwalten → Bearbeiten (Stift) → Version: Neue Version → Bereitstellen.** Die URL bleibt gleich.
 4. Kontrolle: In der App unter **Mehr → Speichern & testen**. Die Meldung zeigt die neue Backend-Version.
 
 **Neues Token (APP_TOKEN wechseln):**
-1. **Projekteinstellungen** (Zahnrad links) → **Skripteigenschaften bearbeiten** → bei `APP_TOKEN` auf den Papierkorb → **Skripteigenschaften speichern**.
-2. Im Editor die Funktion **`einrichten`** ausführen. Im Ausführungsprotokoll steht das neue APP_TOKEN. Eine neue Bereitstellung ist dafür nicht nötig.
-3. Das neue Token überall eintragen, wo das alte stand:
-   - App, auf jedem Gerät: **Mehr → Token** → **Speichern & testen**
-   - Home Assistant: in `secrets.yaml` bei `emtb_logbuch_url` den Teil nach `token=` ersetzen, dann HA **komplett** neu starten
+1. Im Editor die Funktion **`tokenErneuern`** ausführen (seit 1.5.0). Im Ausführungsprotokoll steht das neue APP_TOKEN. Eine neue Bereitstellung ist dafür nicht nötig. Das alte Token gilt sofort nicht mehr.
+2. Das neue Token überall eintragen, wo das alte stand:
+   - App, auf einem Gerät: **Mehr → Token** → **Speichern & testen**, die anderen Geräte über **Weiteres Gerät verbinden**
+   - Home Assistant: in `secrets.yaml` bei allen drei `emtb_logbuch_…`-Zeilen den Teil nach `token=` ersetzen, dann HA **komplett** neu starten
 
 ### 2. App
 
@@ -89,17 +90,21 @@ Logbuch für Setup, Wartung und Diagnose eines E-Mountainbikes: Fahrwerk, Reifen
 
 ### 3. Home Assistant
 
-1. In `secrets.yaml` eintragen:
+1. In `secrets.yaml` eintragen (gleiche Web-App-URL, gleiches Token):
    ```yaml
    emtb_logbuch_url: "https://script.google.com/macros/s/DEINE_ID/exec?action=aktiv&token=DEIN_APP_TOKEN"
+   emtb_logbuch_faellig_url: "https://script.google.com/macros/s/DEINE_ID/exec?action=faellig&token=DEIN_APP_TOKEN"
+   emtb_logbuch_post_url: "https://script.google.com/macros/s/DEINE_ID/exec?token=DEIN_APP_TOKEN"
    ```
 2. `homeassistant/emtb_logbuch.yaml` nach `/config/packages/` kopieren.
    - Voraussetzung: `homeassistant: packages: !include_dir_named packages` in `configuration.yaml`.
-   - Ohne Packages den Block `rest:` direkt übernehmen.
-3. Die Konfiguration prüfen und HA **komplett** neu starten (Schnelles Neuladen reicht beim ersten Mal nicht).
+3. Die Konfiguration prüfen und HA **komplett** neu starten.
 4. Ergebnis:
    - `sensor.emtb_logbuch_setup`: Name des aktiven Setups, alle Werte im Attribut `werte`
+   - `sensor.emtb_logbuch_wartung`: Zahl der überfälligen + bald fälligen Aufgaben; Attribute `aufgaben` (W01–W18 mit Status wie in der App), `stand`, `offene_wirkung`
+   - `rest_command.emtb_logbuch`: schreibt ins Logbuch (`stand`, `erledigt`, `wirkung`)
    - Einzelsensoren als Template-Helfer (UI, Einstellungen → Helfer): `sensor.emtb_gabel_luftdruck`, `…_gabel_rebound`, `…_dampfer_luftdruck`, `…_dampfer_rebound`, `…_reifen_vorne`, `…_reifen_hinten`, `…_kiox_favoriten`. Ohne gespeichertes Setup sind sie „nicht verfügbar“.
+5. In der HA-Oberfläche (nicht im Package): Skript `script.emtb_wartung_senden`, Helfer `input_datetime.emtb_erinnerung_erstinspektion` und die Automationen „eMTB – …“: Stand ins Logbuch, Wartung Wochenüberblick, Telegram-Befehle und Knöpfe, Wie lief's? nach der Fahrt, Erinnerung Erstinspektion, Ladegerät: Laden fertig. Bosch-Daten kommen von der HACS-Integration ha-bosch-ebike (Data-Act-Portal, ohne ConnectModule).
 
 ## Kosten
 
@@ -127,15 +132,18 @@ Ein KI-Tipp kostet mit Sonnet 5.5 grob 1–2 Cent. Das ist geschätzt bei etwa 4
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline-Fähigkeit, Installation, Icons |
 | `qrcode.js` | QR-Code für den Einrichtungslink – [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 von Kazuhiko Arase, MIT-Lizenz, unverändert |
 | `julian/` | Julians eigene Kopie der App mit eigenem Backend (`julian/apps-script/Code.gs`) – siehe `julian/README.md` |
-| `apps-script/Code.gs` | Backend: Sheet, Claude-API, Belege in Drive, Endpunkte für HA (`aktiv`, `wartung`, `stand`) |
-| `homeassistant/emtb_logbuch.yaml` | HA-Package (REST-Sensor; Einzelsensoren sind UI-Helfer) |
+| `apps-script/Code.gs` | Backend: Sheet, Claude-API, Belege in Drive, Endpunkte für HA (`aktiv`, `wartung`, `faellig`, `stand`, `erledigt`, `wirkung`) |
+| `apps-script/Wartung.gs` | Wartungslogik der App fürs Backend – automatisch erzeugt mit `tools/wartung_gs.mjs`, nicht von Hand ändern |
+| `tools/wartung_gs.mjs` | Erzeugt `Wartung.gs` aus `app.js`, `rad.js`, `wartung.js` (braucht `acorn`) |
+| `homeassistant/emtb_logbuch.yaml` | HA-Package (REST-Sensoren Setup und Wartung, `rest_command`; Einzelsensoren und Automationen sind in der UI) |
 
 ## Schnittstellen für Home Assistant
 
 | Aufruf | Zweck |
 |---|---|
 | `GET …/exec?action=aktiv&token=…` | aktives Setup (REST-Sensor) |
-| `GET …/exec?action=wartung&token=…` | letzter Eintrag je Aufgabe W01–W18, Stand, Termine, letzte SelfBike-Auslesung (`diagnose`). Die Fälligkeit rechnet HA. |
-| `POST …/exec` mit `{"action":"stand","token":"…","km":123.4,"motorstunden":7}` | Kilometerstand und Motorstunden, z. B. aus der Bosch-Integration |
-
-Die Erinnerungen in HA (Telegram mit „Erledigt“) kommen, sobald die Bosch-Integration nach der Übergabe läuft.
+| `GET …/exec?action=wartung&token=…` | letzter Eintrag je Aufgabe W01–W18, Stand, Termine, letzte SelfBike-Auslesung (`diagnose`) |
+| `GET …/exec?action=faellig&token=…` | seit 1.5.0: alle Aufgaben mit Status, Text und Intervall wie in der App, Stand, Anzahl überfällig/bald, offene Wirkungsabfrage |
+| `POST …/exec?token=…` mit `{"action":"stand","km":123.4,"motorstunden":7,"quelle":"…"}` | Kilometerstand und Motorstunden, z. B. aus der Bosch-Integration (Token auch im JSON möglich) |
+| `POST …/exec?token=…` mit `{"action":"erledigt","aufgabe":"W03"}` | seit 1.5.0: Aufgabe heute mit aktuellem Stand als erledigt eintragen |
+| `POST …/exec?token=…` mit `{"action":"wirkung","id":"…","wert":"besser"}` | seit 1.5.0: Wirkung zur übernommenen KI-Änderung (`besser`, `kein Unterschied`, `schlechter`) |
