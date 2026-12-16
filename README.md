@@ -2,10 +2,8 @@
 
 Logbuch für Setup, Wartung und Diagnose eines E-Mountainbikes: Fahrwerk, Reifen, Cockpit und Bosch-Fahrmodi, mit KI-Tipps von Claude. Vorgabe ist das Cube Stereo Hybrid ONE44 HPC Race 800 (2026) mit nachgerüstetem Kiox 400C; unter **Mehr → Mein Rad** lässt sich jedes Bauteil ändern.
 
-Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgründen weiter „Carbon-Gurke“.
-
-**App:** https://morbus86.github.io/Carbon-Gurke-Setup/
-**Julians App** (eigene Kopie für Bosch System 2, eigenes Backend): https://morbus86.github.io/Carbon-Gurke-Setup/julian/ – Einrichtung in [`julian/README.md`](julian/README.md)
+**App:** https://morbus86.github.io/eMTB-Logbuch/
+**Julians App** (eigene Kopie für Bosch System 2, eigenes Backend): https://morbus86.github.io/eMTB-Logbuch/julian/ – Einrichtung in [`julian/README.md`](julian/README.md)
 
 ## Funktionen
 
@@ -32,6 +30,7 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
 - **Weiteres Gerät verbinden** (seit 1.5.1): URL und Token liegen je Gerät und Browser. Zeigt ein Gerät „nur lokal“, fehlt dort die Verbindung. Auf einem verbundenen Gerät unter **Mehr → Backend → Weiteres Gerät verbinden** den QR-Code scannen oder den Link öffnen bzw. teilen – das neue Gerät trägt URL und Token selbst ein und gleicht ab. Läuft die App dort schon installiert, den Link ins Feld **Web-App-URL** einfügen und **Speichern & testen** tippen.
   - Liegen auf dem neuen Gerät schon Einträge, die nie hochgeladen wurden, fragt die App vorher. Bei „Mein Rad“, Profil und Stand gewinnt die zuletzt gespeicherte Fassung – im Zweifel vorher exportieren.
   - Der Link enthält das Token (base64-kodiert, nicht verschlüsselt). Nur auf eigenen Geräten nutzen.
+  - **Namensumstellung 1.5.2:** Repo, Adresse, Speicher-Schlüssel, Cache, Export-Kennung, Sheet, Belege-Ordner und HA-Entitäten heißen jetzt „eMTB-Logbuch“. Beim ersten Start übernimmt die App die Daten aus dem alten Browser-Speicher (gleiche Domain) und meldet den Service Worker der alten Adresse ab. Sicherungen von vor 1.5.2 lassen sich weiter importieren. Die installierte App muss nach dem Umzug der Adresse einmal neu installiert werden.
   - Update 1.5.0 → 1.5.1 betrifft nur die App (`app.js`, `index.html`, `styles.css`, `sw.js`, neu `qrcode.js`). `Code.gs` bleibt 1.4.0. Der Service Worker räumt nur noch eigene Caches (`cgs-…`) auf und lässt `/julian/` in Ruhe.
 - **Home Assistant:** Ein REST-Sensor holt das aktive Setup mit allen Werten.
 - **Wartung** (Tab „Wartung“):
@@ -39,7 +38,7 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
   - **W14 Dichtmilch nachfüllen** (seit 1.4.1): aktiv bei Reifen-System „Schlauch + Dichtmilch“ (alle 2.000 km oder 3 Monate) oder „Tubeless“ (alle 24 Wochen). Die Füllmenge je Reifen aus **Mehr → Profil** steht in der Aufgabe. Die Erstbefüllung als „Erledigt“ eintragen, ab da läuft das Intervall.
   - Einträge mit Datum, km, Motorstunden, Werkstatt, Kosten, „Serviceheft gestempelt“, „HUK-relevant“ und „Verschleißgrenze erreicht“.
   - Messwerte: Kettenlängung, Beläge, Scheiben. Die App warnt bei Grenzwerten: Kette ab 0,5 %, Belag (ohne Trägerplatte) ≤ 0,5 mm, Scheibe ≤ 1,5 mm.
-  - **Belege** (Rechnung, Bosch-Diagnoseprotokoll, Fotos) landen im Google-Drive-Ordner „Carbon-Gurke Belege“. Fotos werden vor dem Hochladen verkleinert.
+  - **Belege** (Rechnung, Bosch-Diagnoseprotokoll, Fotos) landen im Google-Drive-Ordner „eMTB-Logbuch Belege“. Fotos werden vor dem Hochladen verkleinert.
   - **Bericht** mit Filter (Zeitraum, nur HUK, nur Werkstatt), zum Drucken oder als PDF.
   - **Stand** (km, Motorstunden) manuell, per SelfBike-Import oder später automatisch aus Home Assistant.
 - **SelfBike-Import** (Tab „Wartung“ → „Aus SelfBike importieren“):
@@ -56,7 +55,7 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
 
 ### 1. Backend (Google Apps Script)
 
-1. Auf [script.google.com](https://script.google.com) ein neues Projekt „Carbon-Gurke Setup“ anlegen.
+1. Auf [script.google.com](https://script.google.com) ein neues Projekt „eMTB-Logbuch“ anlegen.
 2. Den Inhalt von `apps-script/Code.gs` in `Code.gs` einfügen und speichern.
 3. Unter **Projekteinstellungen → Skripteigenschaften** die Eigenschaft `ANTHROPIC_API_KEY` mit deinem Claude-API-Key anlegen. Das kann derselbe Key wie beim Dienstplan sein.
    - Optional: `MODEL`. Standard ist `claude-sonnet-5-5`, günstiger ist `claude-haiku-5-5`.
@@ -70,7 +69,7 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
 
 **Wenn du `Code.gs` später änderst** (z. B. nach einem Update hier im Repo):
 1. Den Code komplett ersetzen und speichern.
-2. Die Funktion **`einrichten`** erneut ausführen. Ab Version 1.2 fragt Google dabei einmal nach Zugriff auf **Google Drive**, das ist für die Belege nötig. Vorhandene Daten bleiben erhalten.
+2. Die Funktion **`einrichten`** erneut ausführen. Ab Version 1.2 fragt Google dabei einmal nach Zugriff auf **Google Drive**, das ist für die Belege nötig. Vorhandene Daten bleiben erhalten. Ab 1.4.1 benennt `einrichten` Sheet und Belege-Ordner in „eMTB-Logbuch“ bzw. „eMTB-Logbuch Belege“ um (IDs und Beleg-Links bleiben).
 3. **Bereitstellen → Bereitstellungen verwalten → Bearbeiten (Stift) → Version: Neue Version → Bereitstellen.** Die URL bleibt gleich.
 4. Kontrolle: In der App unter **Mehr → Speichern & testen**. Die Meldung zeigt die neue Backend-Version.
 
@@ -79,7 +78,7 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
 2. Im Editor die Funktion **`einrichten`** ausführen. Im Ausführungsprotokoll steht das neue APP_TOKEN. Eine neue Bereitstellung ist dafür nicht nötig.
 3. Das neue Token überall eintragen, wo das alte stand:
    - App, auf jedem Gerät: **Mehr → Token** → **Speichern & testen**
-   - Home Assistant: in `secrets.yaml` bei `carbon_gurke_setup_url` den Teil nach `token=` ersetzen, dann HA **komplett** neu starten
+   - Home Assistant: in `secrets.yaml` bei `emtb_logbuch_url` den Teil nach `token=` ersetzen, dann HA **komplett** neu starten
 
 ### 2. App
 
@@ -92,15 +91,15 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
 
 1. In `secrets.yaml` eintragen:
    ```yaml
-   carbon_gurke_setup_url: "https://script.google.com/macros/s/DEINE_ID/exec?action=aktiv&token=DEIN_APP_TOKEN"
+   emtb_logbuch_url: "https://script.google.com/macros/s/DEINE_ID/exec?action=aktiv&token=DEIN_APP_TOKEN"
    ```
-2. `homeassistant/carbon_gurke_setup.yaml` nach `/config/packages/` kopieren.
+2. `homeassistant/emtb_logbuch.yaml` nach `/config/packages/` kopieren.
    - Voraussetzung: `homeassistant: packages: !include_dir_named packages` in `configuration.yaml`.
    - Ohne Packages den Block `rest:` direkt übernehmen.
 3. Die Konfiguration prüfen und HA **komplett** neu starten (Schnelles Neuladen reicht beim ersten Mal nicht).
 4. Ergebnis:
-   - `sensor.carbon_gurke_setup`: Name des aktiven Setups, alle Werte im Attribut `werte`
-   - Einzelsensoren als Template-Helfer (UI, Einstellungen → Helfer): `sensor.carbon_gurke_gabel_luftdruck`, `…_gabel_rebound`, `…_dampfer_luftdruck`, `…_dampfer_rebound`, `…_reifen_vorne`, `…_reifen_hinten`, `…_kiox_favoriten`. Ohne gespeichertes Setup sind sie „nicht verfügbar“.
+   - `sensor.emtb_logbuch_setup`: Name des aktiven Setups, alle Werte im Attribut `werte`
+   - Einzelsensoren als Template-Helfer (UI, Einstellungen → Helfer): `sensor.emtb_gabel_luftdruck`, `…_gabel_rebound`, `…_dampfer_luftdruck`, `…_dampfer_rebound`, `…_reifen_vorne`, `…_reifen_hinten`, `…_kiox_favoriten`. Ohne gespeichertes Setup sind sie „nicht verfügbar“.
 
 ## Kosten
 
@@ -109,13 +108,13 @@ Ein KI-Tipp kostet mit Sonnet 5.5 grob 1–2 Cent. Das ist geschätzt bei etwa 4
 ## Daten
 
 - Das Repo enthält **keine** persönlichen Daten.
-- Alle Einträge liegen im Google Sheet „Carbon-Gurke Setup“ in deinem Drive:
+- Alle Einträge liegen im Google Sheet „eMTB-Logbuch“ in deinem Drive:
   - Blatt `Daten`: Rohdaten
   - Blatt `Setups`: lesbare Tabelle
   - Blatt `Rückmeldungen`: Rückmeldungen und KI-Tipps
   - Blatt `Wartung`: Wartungsprotokoll mit Links zu den Belegen
   - Blatt `Diagnose`: SelfBike-Auslesungen (ohne Seriennummern und IDs)
-- Die Belege liegen im Drive-Ordner „Carbon-Gurke Belege“. Sie sind nicht freigegeben, nur du kannst sie öffnen.
+- Die Belege liegen im Drive-Ordner „eMTB-Logbuch Belege“. Sie sind nicht freigegeben, nur du kannst sie öffnen.
 - URL und Token stehen nur im Browser-Speicher deines Geräts.
 - Eine Sicherung als JSON gibt es unter **Mehr → Exportieren**.
 
@@ -129,7 +128,7 @@ Ein KI-Tipp kostet mit Sonnet 5.5 grob 1–2 Cent. Das ist geschätzt bei etwa 4
 | `qrcode.js` | QR-Code für den Einrichtungslink – [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 von Kazuhiko Arase, MIT-Lizenz, unverändert |
 | `julian/` | Julians eigene Kopie der App mit eigenem Backend (`julian/apps-script/Code.gs`) – siehe `julian/README.md` |
 | `apps-script/Code.gs` | Backend: Sheet, Claude-API, Belege in Drive, Endpunkte für HA (`aktiv`, `wartung`, `stand`) |
-| `homeassistant/carbon_gurke_setup.yaml` | HA-Package (REST-Sensor; Einzelsensoren sind UI-Helfer) |
+| `homeassistant/emtb_logbuch.yaml` | HA-Package (REST-Sensor; Einzelsensoren sind UI-Helfer) |
 
 ## Schnittstellen für Home Assistant
 

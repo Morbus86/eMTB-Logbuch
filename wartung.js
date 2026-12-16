@@ -702,6 +702,7 @@ const sbWert = (f, v) => f.t ? String(v) : `${fmtNum(v)}${f.u ? ' ' + f.u : ''}`
 
 async function sbPruefsumme(id) {
   if (!id || !(window.crypto && crypto.subtle)) return null;
+  // Festwert nicht ändern: sonst passen die Prüfsummen bereits gespeicherter Auslesungen nicht mehr
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('cgs-bike:' + String(id).trim().toLowerCase()));
   return Array.from(new Uint8Array(buf)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -715,7 +716,7 @@ async function sbAuswerten(text) {
   let j;
   try { j = JSON.parse(text); } catch { throw new Error('Die Datei ist kein gültiges JSON.'); }
   if (!j || typeof j !== 'object') throw new Error('Die Datei ist leer oder kaputt.');
-  if (j.app === 'carbon-gurke-setup') throw new Error('Das ist eine Sicherung dieser App – die gehört unter „Mehr → Importieren“.');
+  if (j.app === APP_ID || APP_IDS_ALT.includes(j.app)) throw new Error('Das ist eine Sicherung dieser App – die gehört unter „Mehr → Importieren“.');
   if (j.format !== SB_FORMAT) {
     if (typeof j.format === 'string' && j.format.startsWith('ebike-backup/')) {
       throw new Error(`Die Datei hat das SelfBike-Format „${j.format}“, der Import kennt nur „${SB_FORMAT}“. SelfBike hat das Format geändert – der Import muss angepasst werden.`);

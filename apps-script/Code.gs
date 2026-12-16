@@ -1,5 +1,5 @@
 /**
- * eMTB-Logbuch – Backend (Google Apps Script). Repo und Sheet heißen weiter „Carbon-Gurke Setup“.
+ * eMTB-Logbuch – Backend (Google Apps Script).
  *
  * Speichert die Einträge der PWA in einem Google Sheet (Setups, Rückmeldungen, Wartung,
  * Stand, SelfBike-Diagnose, Rad-Ausstattung), holt KI-Tipps von Claude und liefert Daten für Home Assistant.
@@ -14,7 +14,9 @@
  * Einmalig im Editor die Funktion einrichten() ausführen.
  */
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
+const NAME_SHEET = 'eMTB-Logbuch';
+const NAME_BELEGE = 'eMTB-Logbuch Belege';
 const STANDARD_MODELL = 'claude-sonnet-5-5';
 const PROPS = PropertiesService.getScriptProperties();
 const KOPF = ['id', 'typ', 'created', 'updated', 'geloescht', 'json', 'lesbar'];
@@ -31,7 +33,7 @@ function einrichten() {
   let ss;
   try { ss = id ? SpreadsheetApp.openById(id) : null; } catch (e) { ss = null; }
   if (!ss) {
-    ss = SpreadsheetApp.create('Carbon-Gurke Setup');
+    ss = SpreadsheetApp.create(NAME_SHEET);
     PROPS.setProperty('SHEET_ID', ss.getId());
   }
   const daten = blatt_(ss, 'Daten');
@@ -46,10 +48,20 @@ function einrichten() {
   const leer = ss.getSheetByName('Tabellenblatt1') || ss.getSheetByName('Sheet1');
   if (leer && ss.getSheets().length > 1) ss.deleteSheet(leer);
 
+  namenAktualisieren_(ss);
   Logger.log('Sheet: ' + ss.getUrl());
   Logger.log('Belege-Ordner: ' + belegOrdner_().getUrl());
   Logger.log('APP_TOKEN: ' + token);
   Logger.log(PROPS.getProperty('ANTHROPIC_API_KEY') ? 'Claude-API-Key: vorhanden' : 'Claude-API-Key: FEHLT – unter Skripteigenschaften als ANTHROPIC_API_KEY eintragen');
+}
+
+/** Seit 1.4.1: Sheet und Belege-Ordner tragen den App-Namen. Ältere Namen werden beim Einrichten ersetzt –
+ *  die IDs bleiben, Links zu Belegen bleiben gültig. */
+function namenAktualisieren_(ss) {
+  if (ss.getName() !== NAME_SHEET) { Logger.log('Sheet umbenannt: ' + ss.getName() + ' → ' + NAME_SHEET); ss.rename(NAME_SHEET); }
+  const ordner = belegOrdner_();
+  if (ordner.getName() !== NAME_BELEGE) { Logger.log('Belege-Ordner umbenannt: ' + ordner.getName() + ' → ' + NAME_BELEGE); ordner.setName(NAME_BELEGE); }
+  ordner.setDescription('Rechnungen, Bosch-Diagnoseprotokolle und Fotos aus der App „eMTB-Logbuch“');
 }
 
 /** Testet den Claude-Zugang aus dem Editor heraus. */
@@ -255,8 +267,8 @@ function belegOrdner_() {
   const sheetId = PROPS.getProperty('SHEET_ID');
   let eltern = DriveApp.getRootFolder();
   if (sheetId) { const it = DriveApp.getFileById(sheetId).getParents(); if (it.hasNext()) eltern = it.next(); }
-  const ordner = eltern.createFolder('Carbon-Gurke Belege');
-  ordner.setDescription('Rechnungen, Bosch-Diagnoseprotokolle und Fotos aus der App „Carbon-Gurke Setup“');
+  const ordner = eltern.createFolder(NAME_BELEGE);
+  ordner.setDescription('Rechnungen, Bosch-Diagnoseprotokolle und Fotos aus der App „eMTB-Logbuch“');
   PROPS.setProperty('BELEGE_ORDNER_ID', ordner.getId());
   return ordner;
 }

@@ -1,12 +1,12 @@
 # eMTB-Logbuch – Julian
 
-Eigene Kopie des eMTB-Logbuchs für Julians Cube Stereo Hybrid 140 HPC mit **Bosch eBike-System 2** (Performance Line CX Gen 4, Kiox). Eigener Speicher im Browser, eigenes Backend, eigenes Token. Gregors Daten und Julians Daten berühren sich nicht.
+Eigene Kopie des eMTB-Logbuchs für Julians Cube Stereo Hybrid 140 HPC Race 625 29 (Modelljahr 2020, Art.-Nr. 336122) mit **Bosch eBike-System 2** (Performance Line CX Gen 4, Kiox). Eigener Speicher im Browser, eigenes Backend, eigenes Token. Gregors Daten und Julians Daten berühren sich nicht.
 
-**App:** https://morbus86.github.io/Carbon-Gurke-Setup/julian/
+**App:** https://morbus86.github.io/eMTB-Logbuch/julian/
 
 ## Was anders ist als in Gregors App
 
-- **Mein Rad:** Modell und alle Bauteile frei eintragbar. Auswahllisten gibt es nur für den Bosch-Antrieb (Motor, Akku, Display). Grenzwerte für Bremse und Kette erkennt die App am Text (Shimano, SRAM, 11- bis 13-fach, Eagle, T-Type), sonst selbst eintragen.
+- **Mein Rad:** Vorgabe ist die Werksausstattung laut Cube-Archiv (RockShox 35 Gold 140 mm, Deluxe Select 185 × 55, PowerTube 625, Kiox, SRAM NX/SX Eagle 12-fach, Shimano MT420 mit 203/180 mm, Nobby Nic 2.6, CUBE Dropper). Getauschte Teile überschreibt Julian, alles ist frei eintragbar. Auswahllisten gibt es nur für den Bosch-Antrieb (Motor, Akku, Display). Im Profil sind Gabel-Federweg 140 mm und Dämpfer-Hub 55 mm vorbelegt. Grenzwerte für Bremse und Kette erkennt die App am Text (Shimano, SRAM, 11- bis 13-fach, Eagle, T-Type), sonst selbst eintragen.
 - **Bosch System 2:** Die Fahrmodi Eco, Tour, eMTB und Turbo sind fest abgestimmt, es gibt keine Regler. Im Setup stehen je Modus „verfügbar“ und eine Notiz, dazu „Software-Update 85 Nm (2020) installiert“ und der Software-Stand. Keine Flow App, keine Kiox-Favoriten.
   - Unterstützung laut Bosch-Factsheet (Modelljahr 2021): Eco 60 %, Tour 140 %, eMTB 140–340 %, Turbo 340 %.
   - Max. Drehmoment 85 Nm mit dem kostenlosen Software-Update von 2020 (beim Bosch-Händler, für den CX ab Modelljahr 2020), ohne Update 75 Nm.
@@ -31,7 +31,7 @@ Eigene Kopie des eMTB-Logbuchs für Julians Cube Stereo Hybrid 140 HPC mit **Bos
    - Ausführen als: **Ich**
    - Zugriff: **Jeder**
    - Die **Web-App-URL** (endet auf `/exec`) kopieren.
-7. Julians App am PC öffnen: https://morbus86.github.io/Carbon-Gurke-Setup/julian/
+7. Julians App am PC öffnen: https://morbus86.github.io/eMTB-Logbuch/julian/
    - **Mehr → Backend:** Web-App-URL und APP_TOKEN eintragen, **Speichern & testen**.
    - Erwartete Meldung: „Verbunden · Backend J-1.0.0 · KI bereit“.
 8. Darunter **Weiteres Gerät verbinden** aufklappen und Julian den Link schicken (**Teilen** oder **Link kopieren**) oder ihn den QR-Code scannen lassen.
@@ -44,7 +44,7 @@ Eigene Kopie des eMTB-Logbuchs für Julians Cube Stereo Hybrid 140 HPC mit **Bos
    - Android/Chrome: Menü (⋮) → **App installieren** bzw. **Zum Startbildschirm hinzufügen**
    - iPhone/Safari: Teilen → **Zum Home-Bildschirm**
    - Steht in der installierten App oben „nur lokal“, den Link unter **Mehr → Web-App-URL** einfügen und **Speichern & testen** tippen.
-3. **Mehr → Mein Rad:** Modell mit Variante und Modelljahr, dann alle Bauteile eintragen. Die stehen meist am Teil selbst, auf der Rechnung oder im Datenblatt des Händlers. **Rad speichern.**
+3. **Mehr → Mein Rad:** Die Werksausstattung ist vorbelegt. Nur getauschte Teile überschreiben, nicht mehr vorhandene leeren. Die neuen Bezeichnungen stehen meist am Teil selbst oder auf der Rechnung. **Rad speichern.**
 4. **Mehr → Profil:**
    - Name, MTB-Erfahrung, Einsatz, Pedale, Werkstätten, Größe und Gewicht
    - Gabel-Federweg, Dämpfer-Hub und die Maximaldrücke von den Aufklebern

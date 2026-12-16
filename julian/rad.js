@@ -1,8 +1,8 @@
 'use strict';
 /* eMTB-Logbuch (Julian) – „Mein Rad“: Modell und alle Bauteile frei eintragbar, Grenzwerte für Bremse und Kette.
-   Vorgabe: Cube Stereo Hybrid 140 HPC mit Bosch Performance Line CX (Gen 4, System 2) und Kiox (BUI330) –
-   Variante und Modelljahr trägt Julian selbst ein. Auswahllisten nur für den Bosch-Antrieb (System 2);
-   alle anderen Bauteile sind Freitext. Grenzwerte werden aus dem Text erkannt (Shimano, SRAM, Kettentyp),
+   Vorgabe: Werksausstattung Cube Stereo Hybrid 140 HPC Race 625 29 (Modelljahr 2020, Art.-Nr. 336122) laut Cube-Archiv
+   (archiv.cube.eu/en/2020/336122, abgerufen 16.12.2026). Getauschte Teile überschreibt Julian.
+   Auswahllisten nur für den Bosch-Antrieb (System 2); alle anderen Bauteile sind Freitext. Grenzwerte werden aus dem Text erkannt (Shimano, SRAM, Kettentyp),
    sonst selbst eintragen.
    Wird vor wartung.js und app.js geladen und nutzt deren Helfer erst zur Laufzeit. */
 
@@ -34,10 +34,26 @@ const RAD_TEILE = [
 ];
 const RAD_TEIL_MAP = new Map(RAD_TEILE.map(t => [t.k, t]));
 
-/* Vorgabe laut Gregor (16.12.2026): 140 HPC mit CX Gen 4 (System 2) und Kiox BUI330 – Variante/Jahr offen */
+/* Werksausstattung laut Cube-Archiv. Die Bremsscheiben stehen dort nur mit Durchmesser, ohne Hersteller –
+   deshalb kein automatischer Scheiben-Grenzwert. Ein Bedienteil ist nicht aufgeführt. */
 const RAD_STANDARD = {
-  modell: 'Cube Stereo Hybrid 140 HPC',
-  teile: { motor: 'Bosch Performance Line CX (Gen 4, System 2)', display: 'Bosch Kiox (BUI330)' },
+  modell: 'Cube Stereo Hybrid 140 HPC Race 625 29 (2020)',
+  teile: {
+    gabel: 'RockShox 35 Gold · 140 mm',
+    daempfer: 'RockShox Deluxe Select · 185 × 55 mm',
+    motor: 'Bosch Performance Line CX (Gen 4, System 2)',
+    akku: 'Bosch PowerTube 625',
+    display: 'Bosch Kiox (BUI330)',
+    schaltung: 'SRAM NX Eagle Schaltwerk · SX Eagle Trigger, 12-fach',
+    kassette: 'SRAM PG-1210 Eagle · 11–50',
+    kette: 'SRAM SX Eagle, 12-fach',
+    bremse: 'Shimano BR-MT420 · 4-Kolben',
+    scheiben: '203 mm vorne / 180 mm hinten',
+    laufraeder: 'Felgen CUBE EX30 · Naben Shimano MT400-B, Boost',
+    reifen_vorne: 'Schwalbe Nobby Nic 2.6',
+    reifen_hinten: 'Schwalbe Nobby Nic 2.6',
+    sattelstuetze: 'CUBE Dropper · 31,6 mm, Hebel am Lenker',
+  },
 };
 
 /* Grenzwerte aus dem Bauteil-Text. Belege (wie in Gregors App):
@@ -103,8 +119,8 @@ function radKarte() {
     <div class="radbox">
     <div class="form">
       <div class="frow frow-wide"><div class="flabel"><label>Modell</label></div>
-        <input type="text" data-radfrei="modell" value="${esc(r.modell)}" placeholder="z. B. Cube Stereo Hybrid 140 HPC … (Modelljahr)" maxlength="120" autocomplete="off">
-        <span class="hint">Variante und Modelljahr ergänzen, z. B. aus der Rechnung. Die Bauteile stehen meist direkt am Teil oder im Datenblatt des Händlers.</span>
+        <input type="text" data-radfrei="modell" value="${esc(r.modell)}" placeholder="Modell, Variante, Modelljahr" maxlength="120" autocomplete="off">
+        <span class="hint">Vorgabe ist die Werksausstattung laut Cube-Archiv (Art.-Nr. 336122). Getauschte Teile einfach überschreiben, nicht vorhandene leeren.</span>
       </div>
       ${RAD_TEILE.map(t => `<div class="frow frow-wide"><div class="flabel"><label>${esc(t.l)}</label></div>${radFeld(t, r.teile[t.k])}</div>`).join('')}
       <h3 class="subhead">Grenzwerte für die Wartung</h3>
@@ -116,7 +132,7 @@ function radKarte() {
     </div>
     <div class="actions">
       <button type="button" class="btn primary" data-radact="speichern">Rad speichern</button>
-      <button type="button" class="btn ghost" data-radact="standard">Alles zurücksetzen</button>
+      <button type="button" class="btn ghost" data-radact="standard">Werksausstattung wiederherstellen</button>
     </div>
     </div>
   </details>`;
@@ -185,8 +201,8 @@ document.addEventListener('click', ev => {
   const act = btn.dataset.radact;
   if (act === 'speichern') { radSpeichern(radFormLesen()); toast('Rad gespeichert'); return; }
   if (act === 'standard') {
-    if (!confirm('Modell, alle Bauteile und Grenzwerte auf die Vorgabe zurücksetzen?')) return;
+    if (!confirm('Modell, alle Bauteile und Grenzwerte auf die Werksausstattung Race 625 (2020) zurücksetzen?')) return;
     radSpeichern({ modell: RAD_STANDARD.modell, teile: { ...RAD_STANDARD.teile }, grenzen: radGrenzenAuto(RAD_STANDARD.teile) });
-    toast('Vorgabe wiederhergestellt');
+    toast('Werksausstattung wiederhergestellt');
   }
 });

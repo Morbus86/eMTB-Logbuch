@@ -1,5 +1,6 @@
 {
   "name": "eMTB-Logbuch",
+  "id": "./",
   "short_name": "eMTB-Log",
   "description": "Setup, Wartung und Diagnose fürs E-Mountainbike – mit KI-Tipps",
   "lang": "de",

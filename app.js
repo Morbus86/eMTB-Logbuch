@@ -1,11 +1,14 @@
 'use strict';
-/* eMTB-Logbuch (Repo: Carbon-Gurke-Setup) – Logbuch für Fahrwerk, Reifen, Cockpit und Bosch-Fahrmodi
+/* eMTB-Logbuch – Logbuch für Fahrwerk, Reifen, Cockpit und Bosch-Fahrmodi
    Daten: lokal (offline) + Google Apps Script (Sheet). KI: Claude über das Apps Script.
    Ausstattung des Rads: rad.js („Mein Rad“). */
 
-const APP_VERSION = '1.5.1';
-const APP_ID = 'carbon-gurke-setup'; // Kennung in der Export-Datei
-const LS = { records: 'cgs.records.v1', queue: 'cgs.queue.v1', settings: 'cgs.settings.v1', meta: 'cgs.meta.v1' };
+const APP_VERSION = '1.5.2';
+const APP_ID = 'emtb-logbuch'; // Kennung in der Export-Datei
+const APP_IDS_ALT = ['carbon-gurke-setup']; // Kennung von Sicherungen vor 1.5.2 – bleiben importierbar
+const LS = { records: 'emtb.records.v1', queue: 'emtb.queue.v1', settings: 'emtb.settings.v1', meta: 'emtb.meta.v1' };
+/* Schlüssel bis 1.5.1 – werden beim ersten Start einmalig übernommen und dann gelöscht */
+const LS_ALT = { records: 'cgs.records.v1', queue: 'cgs.queue.v1', settings: 'cgs.settings.v1', meta: 'cgs.meta.v1' };
 
 /* =========================================================
    Schema – einzige Quelle für Formular, Anzeige, Verlauf, KI
@@ -190,7 +193,18 @@ function profilWert(k) { return profil()[k]; }
 const store = { records: {}, queue: [], settings: { url: '', token: '' }, meta: { lastSync: null, lastError: null } };
 const ui = { view: 'aktiv', syncing: false, editor: null, simport: null, ki: { text: '', untergrund: '', strecke: '', laden: false, ergebnis: null, fehler: null, feedbackId: null } };
 
+/** Einmalige Übernahme aus den Speicher-Schlüsseln bis 1.5.1 (gleiche Domain, daher auch nach dem Umzug der Adresse vorhanden) */
+function speicherUmziehen() {
+  try {
+    const neuLeer = Object.values(LS).every(k => localStorage.getItem(k) === null);
+    const altDa = Object.values(LS_ALT).some(k => localStorage.getItem(k) !== null);
+    if (!neuLeer || !altDa) return;
+    for (const k of Object.keys(LS)) { const v = localStorage.getItem(LS_ALT[k]); if (v !== null) localStorage.setItem(LS[k], v); }
+    for (const k of Object.keys(LS)) localStorage.removeItem(LS_ALT[k]);
+  } catch { /* Speicher gesperrt oder voll – die alten Daten bleiben unangetastet */ }
+}
 function loadStore() {
+  speicherUmziehen();
   try { store.records = JSON.parse(localStorage.getItem(LS.records)) || {}; } catch { store.records = {}; }
   try { store.queue = JSON.parse(localStorage.getItem(LS.queue)) || []; } catch { store.queue = []; }
   try { store.settings = { url: '', token: '', ...(JSON.parse(localStorage.getItem(LS.settings)) || {}) }; } catch { /* Standard */ }
@@ -1320,7 +1334,7 @@ document.addEventListener('change', async ev => {
     try {
       const j = JSON.parse(await el.files[0].text());
       if (j && typeof j.format === 'string' && j.format.startsWith('ebike-backup/')) throw new Error('Das ist ein SelfBike-Backup – bitte unter „Wartung → Aus SelfBike importieren“ einlesen.');
-      if (j && j.app && j.app !== APP_ID) throw new Error(`Die Sicherung stammt aus einer anderen App (${String(j.app).slice(0, 40)}) – nicht importiert.`);
+      if (j && j.app && j.app !== APP_ID && !APP_IDS_ALT.includes(j.app)) throw new Error(`Die Sicherung stammt aus einer anderen App (${String(j.app).slice(0, 40)}) – nicht importiert.`);
       const recs = Array.isArray(j.records) ? j.records : [];
       let n = 0;
       for (const r of recs) {
@@ -1360,4 +1374,6 @@ einrichtungAusAdresse();
 window.addEventListener('hashchange', einrichtungAusAdresse);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { /* ohne Offline-Cache weiter */ }));
+  // Service Worker der alten Adresse (bis 1.5.1) abmelden – dort liegt keine App mehr
+  navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => { if (/\/carbon-gurke-setup\//i.test(r.scope)) r.unregister(); })).catch(() => { /* egal */ });
 }

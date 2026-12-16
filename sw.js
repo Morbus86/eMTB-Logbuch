@@ -1,6 +1,8 @@
 /* Service Worker – App-Shell offline, Fonts gecacht, Apps-Script-Aufrufe nie gecacht */
-const CACHE = 'cgs-v1.5.1';
-const PREFIX = 'cgs-'; // nur eigene Caches aufräumen – auf derselben Domain laufen weitere Apps (z. B. /julian/)
+const CACHE = 'emtb-v1.5.2';
+/* Nur eigene Caches aufräumen – auf derselben Domain laufen weitere Apps (/julian/ nutzt emtbj-…).
+   cgs-… sind die Caches bis 1.5.1. */
+const EIGEN = k => k.startsWith('emtb-') || k.startsWith('cgs-');
 const SHELL = [
   './', 'index.html', 'styles.css', 'qrcode.js', 'rad.js', 'wartung.js', 'app.js', 'manifest.webmanifest',
   'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -13,7 +15,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then(keys => Promise.all(keys.filter(k => EIGEN(k) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 

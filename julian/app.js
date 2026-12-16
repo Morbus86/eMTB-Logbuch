@@ -7,7 +7,7 @@
 const APP_VERSION = '1.0.0';
 const APP_BASIS = '1.5.1'; // Stand von Gregors eMTB-Logbuch, aus dem diese Kopie stammt
 const APP_ID = 'emtb-logbuch-julian'; // Kennung in der Export-Datei
-/* Eigene Schlüssel: Gregors App liegt auf derselben Domain und nutzt cgs.* */
+/* Eigene Schlüssel: Gregors App liegt auf derselben Domain und nutzt emtb.* */
 const LS = { records: 'emtbj.records.v1', queue: 'emtbj.queue.v1', settings: 'emtbj.settings.v1', meta: 'emtbj.meta.v1' };
 
 /* =========================================================
@@ -84,9 +84,9 @@ const MODUS_KEYS_ALT = {};
 const PROFIL_FELDER = [
   { k: 'groesse_cm', l: 'Körpergröße', u: 'cm', d: null, btn: 1 },
   { k: 'gewicht_kg', l: 'Körpergewicht', u: 'kg', d: null, btn: 1 },
-  { k: 'gabel_federweg_mm', l: 'Gabel-Federweg', u: 'mm', d: null, btn: 5 },
+  { k: 'gabel_federweg_mm', l: 'Gabel-Federweg', u: 'mm', d: 140, btn: 5 }, // ab Werk RockShox 35 Gold, 140 mm
   { k: 'gabel_max_psi', l: 'Gabel max. Druck (Aufkleber)', u: 'psi', d: null, btn: 5 },
-  { k: 'daempfer_hub_mm', l: 'Dämpfer-Hub (für Sag-Rechner)', u: 'mm', d: null, btn: 1 },
+  { k: 'daempfer_hub_mm', l: 'Dämpfer-Hub (für Sag-Rechner)', u: 'mm', d: 55, btn: 1 }, // ab Werk Deluxe Select 185 × 55
   { k: 'daempfer_max_psi', l: 'Dämpfer max. Druck (Aufkleber)', u: 'psi', d: null, btn: 5 },
   { k: 'sag_ziel_gabel', l: 'Sag-Ziel Gabel', u: '%', d: 20, btn: 1 },
   { k: 'sag_ziel_daempfer', l: 'Sag-Ziel Dämpfer', u: '%', d: 30, btn: 1 },

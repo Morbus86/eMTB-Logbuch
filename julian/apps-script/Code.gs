@@ -1,6 +1,6 @@
 /**
  * eMTB-Logbuch (Julian) – Backend (Google Apps Script). Eigenes Projekt, eigenes Sheet, eigenes Token –
- * getrennt von Gregors Backend. App: https://morbus86.github.io/Carbon-Gurke-Setup/julian/
+ * getrennt von Gregors Backend. App: https://morbus86.github.io/eMTB-Logbuch/julian/
  *
  * Speichert die Einträge der PWA in einem Google Sheet (Setups, Rückmeldungen, Wartung, Stand,
  * Rad-Ausstattung, Profil) und holt KI-Tipps von Claude. Kein Home Assistant, kein SelfBike.
