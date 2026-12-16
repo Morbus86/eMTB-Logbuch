@@ -15,7 +15,7 @@
  * Einmalig im Editor die Funktion einrichten() ausführen.
  */
 
-const VERSION = 'J-1.0.0';
+const VERSION = 'J-1.0.1';
 const STANDARD_MODELL = 'claude-sonnet-5-5';
 const PROPS = PropertiesService.getScriptProperties();
 const KOPF = ['id', 'typ', 'created', 'updated', 'geloescht', 'json', 'lesbar'];
@@ -276,6 +276,7 @@ const SYSTEM_PROMPT = [
   '9. Verwende ausschließlich Pfade aus der Liste „ERLAUBTE PFADE“. Im Feld „nach“ steht der neue Absolutwert (Zahl mit Punkt als Dezimaltrenner, z. B. 1.7) oder genau eine der erlaubten Optionen.',
   '10. Schreibe auf Deutsch, kurz und konkret, in der Du-Form, Zahlen im Text mit Komma. Erkläre in der Begründung in einem Satz, warum.',
   '11. Unter „test“: Wie der Fahrer auf einer bekannten Strecke prüft, ob es besser ist (worauf achten).',
+  'Gib deine Antwort immer und ausschließlich über das Werkzeug setup_vorschlag zurück – kein Text davor oder danach.',
 ].join('\n');
 
 const TOOL = {
@@ -309,13 +310,32 @@ const TOOL = {
 function kiTipp_(nachricht) {
   const key = PROPS.getProperty('ANTHROPIC_API_KEY');
   if (!key) throw new Error('Kein Claude-API-Key im Apps Script hinterlegt (Skripteigenschaft ANTHROPIC_API_KEY)');
+  // Neuere Modelle (z. B. Sonnet 5.5) lehnen ein erzwungenes Werkzeug (tool_choice "tool"/"any") mit Fehler 400 ab.
+  // Deshalb "auto" + klare Anweisung im Systemprompt; ruft Claude das Werkzeug trotzdem nicht auf, einmal nachfassen.
+  const messages = [{ role: 'user', content: nachricht }];
+  let j = claudeAufruf_(key, messages);
+  let block = (j.content || []).find(b => b.type === 'tool_use' && b.name === TOOL.name);
+  if (!block) {
+    messages.push({ role: 'assistant', content: j.content || [] });
+    messages.push({ role: 'user', content: 'Bitte gib den Vorschlag jetzt ausschließlich über das Werkzeug setup_vorschlag zurück.' });
+    j = claudeAufruf_(key, messages);
+    block = (j.content || []).find(b => b.type === 'tool_use' && b.name === TOOL.name);
+  }
+  if (!block) throw new Error('Claude hat keinen strukturierten Vorschlag geliefert');
+  const t = block.input || {};
+  t.aenderungen = (t.aenderungen || []).slice(0, 2).map(a => ({ pfad: String(a.pfad || ''), nach: String(a.nach == null ? '' : a.nach), begruendung: a.begruendung || '' }));
+  t.rueckfragen = (t.rueckfragen || []).slice(0, 3);
+  return { tipp: t, modell: j.model || modell_(), tokens: j.usage || null };
+}
+
+function claudeAufruf_(key, messages) {
   const payload = {
     model: modell_(),
-    max_tokens: 1500,
+    max_tokens: 4000,
     system: SYSTEM_PROMPT,
     tools: [TOOL],
-    tool_choice: { type: 'tool', name: TOOL.name },
-    messages: [{ role: 'user', content: nachricht }],
+    tool_choice: { type: 'auto' },
+    messages: messages,
   };
   const opts = {
     method: 'post',
@@ -341,10 +361,5 @@ function kiTipp_(nachricht) {
     if (code === 529) throw new Error('Claude ist gerade überlastet – später erneut versuchen');
     throw new Error('Claude-Fehler ' + code + ': ' + msg);
   }
-  const block = (j.content || []).find(b => b.type === 'tool_use');
-  if (!block) throw new Error('Claude hat keinen strukturierten Vorschlag geliefert');
-  const t = block.input || {};
-  t.aenderungen = (t.aenderungen || []).slice(0, 2).map(a => ({ pfad: String(a.pfad || ''), nach: String(a.nach == null ? '' : a.nach), begruendung: a.begruendung || '' }));
-  t.rueckfragen = (t.rueckfragen || []).slice(0, 3);
-  return { tipp: t, modell: j.model || modell_(), tokens: j.usage || null };
+  return j;
 }
