@@ -3,7 +3,8 @@
    Daten: lokal (offline) + Google Apps Script (Sheet). KI: Claude über das Apps Script.
    Ausstattung des Rads: rad.js („Mein Rad“). */
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
+const APP_ID = 'carbon-gurke-setup'; // Kennung in der Export-Datei
 const LS = { records: 'cgs.records.v1', queue: 'cgs.queue.v1', settings: 'cgs.settings.v1', meta: 'cgs.meta.v1' };
 
 /* =========================================================
@@ -247,6 +248,91 @@ function profil() {
 }
 
 const backendOk = () => !!(store.settings.url && store.settings.token);
+const URL_MUSTER = /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/;
+
+/* Einrichtungslink (seit 1.5.1): URL und Token liegen je Gerät im Browser-Speicher.
+   Der Link trägt beide im Adress-Anker (#setup=…) – der Anker wird nie an GitHub geschickt. */
+function b64urlEncode(str) {
+  let bin = '';
+  new TextEncoder().encode(str).forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(s) {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function einrichtungsLink() {
+  return `${new URL('./', location.href).href}#setup=${b64urlEncode(JSON.stringify({ u: store.settings.url, t: store.settings.token }))}`;
+}
+/** URL und Token aus einem Einrichtungslink – oder null, wenn der Text keiner ist */
+function ausEinrichtungsLink(text) {
+  const m = String(text || '').match(/[#&]setup=([\w-]+)/);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(b64urlDecode(m[1]));
+    if (!j || !URL_MUSTER.test(String(j.u || '')) || !/^[\w-]{8,200}$/.test(String(j.t || ''))) return null;
+    return { url: String(j.u), token: String(j.t) };
+  } catch { return null; }
+}
+/** Verbindet dieses Gerät mit dem Backend. Liegen hier Einträge, die nie hochgeladen wurden, wird vorher gefragt. */
+async function verbinden(url, token, btn) {
+  if (!backendOk() && url && token && store.queue.length && !confirm(`Auf diesem Gerät liegen ${store.queue.length} Einträge, die noch nie hochgeladen wurden. Sie gehen jetzt mit ins Backend – bei „Mein Rad“, Profil und Stand gewinnt die zuletzt gespeicherte Fassung.\n\nAbbrechen, um sie vorher unter „Mehr → Daten“ zu exportieren.`)) return false;
+  store.settings = { url, token };
+  store.meta.lastError = null;
+  persist();
+  if (!backendOk()) { render(); toast('Gespeichert – ohne URL und Token bleibt alles lokal.'); return true; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Teste …'; }
+  try {
+    const j = await apiGet('ping');
+    toast(`Verbunden · Backend ${j.version} · KI ${j.ki ? 'bereit (' + j.modell + ')' : 'ohne API-Key'}`, j.ki ? '' : 'err');
+    await sync();
+  } catch (e) {
+    store.meta.lastError = e.message; persist();
+    toast(`Verbindung fehlgeschlagen: ${e.message}`, 'err');
+  }
+  render();
+  return true;
+}
+/** Beim Öffnen über einen Einrichtungslink: Daten übernehmen und den Anker sofort aus der Adresse entfernen */
+async function einrichtungAusAdresse() {
+  if (!/[#&]setup=/.test(location.hash)) return;
+  const daten = ausEinrichtungsLink(location.hash);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!daten) { toast('Einrichtungslink ungültig oder unvollständig.', 'err'); return; }
+  if (store.settings.url === daten.url && store.settings.token === daten.token) { toast('Dieses Gerät ist schon mit diesem Backend verbunden.'); return; }
+  if (backendOk() && !confirm('Dieses Gerät ist schon mit einem Backend verbunden. Durch das aus dem Einrichtungslink ersetzen?')) return;
+  ui.view = 'mehr';
+  render();
+  await verbinden(daten.url, daten.token, null);
+}
+function qrSvg(text) {
+  if (typeof qrcode !== 'function') return '<p class="small muted">QR-Code nicht verfügbar – bitte den Link nutzen.</p>';
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+}
+function einrichtungKarte() {
+  if (!backendOk()) return '';
+  const link = einrichtungsLink();
+  return `<details class="einrichtung" id="einrichtung" ${ui.qrOffen ? 'open' : ''}>
+      <summary>Weiteres Gerät verbinden</summary>
+      <p class="small">Auf dem anderen Gerät den QR-Code mit der Kamera scannen oder den Link öffnen – URL und Token werden dann automatisch eingetragen. Läuft die App dort schon als installierte App, den Link unter „Web-App-URL“ einfügen und „Speichern &amp; testen“ tippen.</p>
+      <div class="qr" role="img" aria-label="QR-Code mit dem Einrichtungslink">${ui.qrOffen ? qrSvg(link) : ''}</div>
+      <input type="text" id="einrichtungslink" value="${esc(link)}" readonly aria-label="Einrichtungslink">
+      <div class="actions sm">
+        <button class="btn sm" data-act="link-kopieren">Link kopieren</button>
+        ${navigator.share ? '<button class="btn sm" data-act="link-teilen">Teilen</button>' : ''}
+      </div>
+      <p class="small warntext">Der Link enthält das Token: Wer ihn hat, kann die Daten lesen und ändern und KI-Tipps auf deine Kosten abrufen. Nur auf eigenen Geräten verwenden bzw. nur an die Person geben, für die das Backend ist.</p>
+    </details>`;
+}
+document.addEventListener('toggle', ev => {
+  if (ev.target.id !== 'einrichtung') return;
+  ui.qrOffen = ev.target.open;
+  const box = ev.target.querySelector('.qr');
+  if (ev.target.open && box && !box.innerHTML) box.innerHTML = qrSvg(einrichtungsLink());
+}, true);
 
 async function fetchJson(url, opts = {}, ms = 25000) {
   const ac = new AbortController();
@@ -825,15 +911,16 @@ function viewMehr() {
   <section class="card">
     <header class="card-h"><h3>Backend (Google Apps Script)</h3><span class="sub">Speicher im Google Sheet, KI-Tipps, Home Assistant</span></header>
     <label class="lbl" for="set-url">Web-App-URL</label>
-    <input id="set-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(store.settings.url)}" autocomplete="off">
+    <input id="set-url" type="url" placeholder="https://script.google.com/macros/s/…/exec – oder Einrichtungslink" value="${esc(store.settings.url)}" autocomplete="off">
     <label class="lbl" for="set-token">Token</label>
     <input id="set-token" type="password" placeholder="APP_TOKEN aus dem Apps Script" value="${esc(store.settings.token)}" autocomplete="off">
     <div class="actions">
       <button class="btn primary" data-act="settings-save">Speichern &amp; testen</button>
       <button class="btn" data-act="sync-now" ${backendOk() ? '' : 'disabled'}>Jetzt abgleichen</button>
     </div>
-    <p class="small muted">${backendOk() ? `Letzter Abgleich: ${esc(fmtDate(store.meta.lastSync))} · ${n} ausstehend` : 'Nicht verbunden – alles bleibt nur auf diesem Gerät.'}</p>
+    <p class="small muted">${backendOk() ? `Letzter Abgleich: ${esc(fmtDate(store.meta.lastSync))} · ${n} ausstehend` : 'Nicht verbunden – alles bleibt nur auf diesem Gerät. URL und Token gelten je Gerät und Browser: auf jedem Gerät einmal eintragen oder den Einrichtungslink von einem verbundenen Gerät nutzen.'}</p>
     ${store.meta.lastError ? `<p class="errbox small">${esc(store.meta.lastError)}</p>` : ''}
+    ${einrichtungKarte()}
   </section>
   <section class="card">
     <header class="card-h"><h3>Profil</h3><span class="sub">Grundlage für Sag-Rechner, Warnungen und KI</span></header>
@@ -1166,22 +1253,23 @@ document.addEventListener('click', async ev => {
       break;
     }
     case 'settings-save': {
-      const url = $('#set-url').value.trim(), token = $('#set-token').value.trim();
-      if (url && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { toast('Die URL muss mit https://script.google.com/macros/s/ beginnen und auf /exec enden.', 'err'); return; }
-      store.settings = { url, token };
-      store.meta.lastError = null;
-      persist();
-      if (!backendOk()) { render(); toast('Gespeichert – ohne URL und Token bleibt alles lokal.'); return; }
-      btn.disabled = true; btn.textContent = 'Teste …';
-      try {
-        const j = await apiGet('ping');
-        toast(`Verbunden · Backend ${j.version} · KI ${j.ki ? 'bereit (' + j.modell + ')' : 'ohne API-Key'}`, j.ki ? '' : 'err');
-        await sync();
-      } catch (e) {
-        store.meta.lastError = e.message; persist();
-        toast(`Verbindung fehlgeschlagen: ${e.message}`, 'err');
-      }
-      render();
+      let url = $('#set-url').value.trim(), token = $('#set-token').value.trim();
+      const ausLink = ausEinrichtungsLink(url);
+      if (ausLink) ({ url, token } = ausLink);
+      else if (/[#&]setup=/.test(url)) { toast('Einrichtungslink ungültig oder unvollständig – bitte neu kopieren.', 'err'); return; }
+      if (url && !URL_MUSTER.test(url)) { toast('Die URL muss mit https://script.google.com/macros/s/ beginnen und auf /exec enden.', 'err'); return; }
+      await verbinden(url, token, btn);
+      break;
+    }
+    case 'link-kopieren': {
+      const feld = $('#einrichtungslink');
+      try { await navigator.clipboard.writeText(einrichtungsLink()); toast('Einrichtungslink kopiert'); }
+      catch { if (feld) { feld.focus(); feld.select(); } toast('Kopieren nicht erlaubt – Link ist markiert, bitte manuell kopieren.', 'err'); }
+      break;
+    }
+    case 'link-teilen': {
+      try { await navigator.share({ title: 'eMTB-Logbuch einrichten', text: 'Einrichtungslink fürs eMTB-Logbuch (enthält das Token – nicht weitergeben):', url: einrichtungsLink() }); }
+      catch (e) { if (e && e.name !== 'AbortError') toast(`Teilen fehlgeschlagen: ${e.message}`, 'err'); }
       break;
     }
     case 'sync-now': await sync(); toast(store.meta.lastError ? `Fehler: ${store.meta.lastError}` : 'Abgeglichen', store.meta.lastError ? 'err' : ''); break;
@@ -1194,7 +1282,7 @@ document.addEventListener('click', async ev => {
       break;
     }
     case 'export': {
-      const blob = new Blob([JSON.stringify({ app: 'carbon-gurke-setup', version: APP_VERSION, exportiert: nowIso(), records: Object.values(store.records) }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ app: APP_ID, version: APP_VERSION, exportiert: nowIso(), records: Object.values(store.records) }, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `emtb-logbuch_${new Date().toISOString().slice(0, 10)}.json`;
@@ -1232,6 +1320,7 @@ document.addEventListener('change', async ev => {
     try {
       const j = JSON.parse(await el.files[0].text());
       if (j && typeof j.format === 'string' && j.format.startsWith('ebike-backup/')) throw new Error('Das ist ein SelfBike-Backup – bitte unter „Wartung → Aus SelfBike importieren“ einlesen.');
+      if (j && j.app && j.app !== APP_ID) throw new Error(`Die Sicherung stammt aus einer anderen App (${String(j.app).slice(0, 40)}) – nicht importiert.`);
       const recs = Array.isArray(j.records) ? j.records : [];
       let n = 0;
       for (const r of recs) {
@@ -1267,6 +1356,8 @@ window.addEventListener('beforeunload', ev => {
 loadStore();
 render();
 if (backendOk()) scheduleSync(300);
+einrichtungAusAdresse();
+window.addEventListener('hashchange', einrichtungAusAdresse);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { /* ohne Offline-Cache weiter */ }));
 }

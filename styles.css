@@ -411,3 +411,11 @@ details.sbverlauf .timeline { margin-top: 8px; }
 .radbox { padding: 0 16px 16px; }
 .radwahl { grid-column: 1 / -1; display: grid; gap: 6px; }
 .radwahl select, .radwahl input { width: 100%; }
+
+/* Einrichtungslink (seit 1.5.1) */
+.einrichtung { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.einrichtung summary { cursor: pointer; font-weight: 600; }
+.einrichtung .qr { background: #fff; border-radius: 10px; width: min(260px, 100%); margin: 10px 0; }
+.einrichtung .qr:empty { display: none; }
+.einrichtung .qr svg { display: block; width: 100%; height: auto; }
+.einrichtung input[readonly] { width: 100%; font-size: .8rem; color: var(--muted); }

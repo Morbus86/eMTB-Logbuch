@@ -1,7 +1,8 @@
 /* Service Worker – App-Shell offline, Fonts gecacht, Apps-Script-Aufrufe nie gecacht */
-const CACHE = 'cgs-v1.5.0';
+const CACHE = 'cgs-v1.5.1';
+const PREFIX = 'cgs-'; // nur eigene Caches aufräumen – auf derselben Domain laufen weitere Apps (z. B. /julian/)
 const SHELL = [
-  './', 'index.html', 'styles.css', 'rad.js', 'wartung.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'qrcode.js', 'rad.js', 'wartung.js', 'app.js', 'manifest.webmanifest',
   'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'icons/hero.webp', 'icons/hero-900.webp',
 ];
@@ -12,7 +13,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 
@@ -35,6 +36,7 @@ self.addEventListener('fetch', e => {
   }
 
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/julian/')) return; // Julians App hat ihren eigenen Service Worker
 
   // App-Dateien: Netz zuerst (Updates sofort), offline aus dem Cache
   e.respondWith(

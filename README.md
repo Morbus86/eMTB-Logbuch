@@ -5,6 +5,7 @@ Logbuch für Setup, Wartung und Diagnose eines E-Mountainbikes: Fahrwerk, Reifen
 Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgründen weiter „Carbon-Gurke“.
 
 **App:** https://morbus86.github.io/Carbon-Gurke-Setup/
+**Julians App** (eigene Kopie für Bosch System 2, eigenes Backend): https://morbus86.github.io/Carbon-Gurke-Setup/julian/ – Einrichtung in [`julian/README.md`](julian/README.md)
 
 ## Funktionen
 
@@ -28,6 +29,10 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
   - **Fahrmodi-Wissen** (seit 1.5.0): Claude kennt den Charakter von Tour, Tour+, eMTB, eMTB+ und Turbo und die Wirkung der Regler (Dynamik, Extended Boost, Unterstützung, Drehmoment-Limit, Abschaltgeschwindigkeit, Traktionskontrolle). Neue Schnellauswahl: „Motor schiebt zu lange nach“, „Hinterrad dreht bergauf durch“, „Will mehr selbst treten“. Im Editor steht unter jedem dieser Modi eine Kurzbeschreibung. Quelle: E-MOUNTAINBIKE, „Mehr als Einstellungen: Wie die Bosch-Modi euer Fahrverhalten verändern“ (ebike-mtb.com/bosch-fahrmodi).
   - Update 1.4.1 → 1.5.0 betrifft nur die App (`app.js`, `sw.js`, `README.md`). `Code.gs` ist unverändert, das Backend meldet weiter 1.4.0.
 - **Offline:** Ohne Netz wird lokal gespeichert und später synchronisiert. KI-Tipps brauchen Netz.
+- **Weiteres Gerät verbinden** (seit 1.5.1): URL und Token liegen je Gerät und Browser. Zeigt ein Gerät „nur lokal“, fehlt dort die Verbindung. Auf einem verbundenen Gerät unter **Mehr → Backend → Weiteres Gerät verbinden** den QR-Code scannen oder den Link öffnen bzw. teilen – das neue Gerät trägt URL und Token selbst ein und gleicht ab. Läuft die App dort schon installiert, den Link ins Feld **Web-App-URL** einfügen und **Speichern & testen** tippen.
+  - Liegen auf dem neuen Gerät schon Einträge, die nie hochgeladen wurden, fragt die App vorher. Bei „Mein Rad“, Profil und Stand gewinnt die zuletzt gespeicherte Fassung – im Zweifel vorher exportieren.
+  - Der Link enthält das Token (base64-kodiert, nicht verschlüsselt). Nur auf eigenen Geräten nutzen.
+  - Update 1.5.0 → 1.5.1 betrifft nur die App (`app.js`, `index.html`, `styles.css`, `sw.js`, neu `qrcode.js`). `Code.gs` bleibt 1.4.0. Der Service Worker räumt nur noch eigene Caches (`cgs-…`) auf und lässt `/julian/` in Ruhe.
 - **Home Assistant:** Ein REST-Sensor holt das aktive Setup mit allen Werten.
 - **Wartung** (Tab „Wartung“):
   - Aufgaben **W01–W18** aus dem Wartungsplan (W13 entfällt beim Race 800) mit Fälligkeit nach km, Motorstunden oder Zeit. Es gilt, was zuerst eintritt.
@@ -78,7 +83,7 @@ Repo, Apps-Script-Projekt, Sheet und Drive-Ordner heißen aus Kompatibilitätsgr
 
 ### 2. App
 
-1. Die App öffnen und unter **Mehr** die Web-App-URL und das Token eintragen. Mit **Speichern & testen** prüfen.
+1. Die App öffnen und unter **Mehr** die Web-App-URL und das Token eintragen. Mit **Speichern & testen** prüfen. Weitere Geräte am einfachsten über **Weiteres Gerät verbinden** (QR-Code oder Link).
 2. Unter **Mehr → Profil** den **Dämpfer-Hub** eintragen (für den Sag-Rechner) sowie den **max. Gabeldruck** vom Aufkleber am Gabelholm.
    - Unter **Termine** das Übergabedatum, das Rechnungsdatum und die Flow+-Aktivierung eintragen. Daraus berechnet die App die Zeit-Intervalle.
 3. Auf dem Handy **Zum Startbildschirm hinzufügen**, dann läuft die App wie eine normale App.
@@ -121,6 +126,8 @@ Ein KI-Tipp kostet mit Sonnet 5.5 grob 1–2 Cent. Das ist geschätzt bei etwa 4
 | `index.html`, `app.js`, `styles.css` | App |
 | `wartung.js` | Wartung: Aufgaben, Fälligkeit, Protokoll, Belege, Bericht |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline-Fähigkeit, Installation, Icons |
+| `qrcode.js` | QR-Code für den Einrichtungslink – [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 von Kazuhiko Arase, MIT-Lizenz, unverändert |
+| `julian/` | Julians eigene Kopie der App mit eigenem Backend (`julian/apps-script/Code.gs`) – siehe `julian/README.md` |
 | `apps-script/Code.gs` | Backend: Sheet, Claude-API, Belege in Drive, Endpunkte für HA (`aktiv`, `wartung`, `stand`) |
 | `homeassistant/carbon_gurke_setup.yaml` | HA-Package (REST-Sensor; Einzelsensoren sind UI-Helfer) |
 
