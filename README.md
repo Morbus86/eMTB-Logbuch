@@ -132,7 +132,6 @@ Ein KI-Tipp kostet mit Sonnet 5.5 grob 1–2 Cent. Das ist geschätzt bei etwa 4
 | `index.html`, `app.js`, `styles.css` | App |
 | `wartung.js` | Wartung: Aufgaben, Fälligkeit, Protokoll, Belege, Bericht |
 | `kaeufe.js` | Käufe & Rechnungen: Ausgaben je Kategorie, Versicherungswert am Rad, Belege, Mehrfach-Zuordnung von Rechnungs-PDFs |
-| `homeassistant/emtb_belege_onedrive.yaml` · `ONEDRIVE_SPIEGEL.md` | Belege aus Drive nachts nach OneDrive kopieren (rclone, nur lesen in Drive, nur kopieren) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline-Fähigkeit, Installation, Icons |
 | `qrcode.js` | QR-Code für den Einrichtungslink – [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 von Kazuhiko Arase, MIT-Lizenz, unverändert |
 | `julian/` | Julians eigene Kopie der App mit eigenem Backend (`julian/apps-script/Code.gs`) – siehe `julian/README.md` |
