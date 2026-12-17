@@ -2,7 +2,7 @@
  * eMTB-Logbuch – Backend (Google Apps Script).
  *
  * Speichert die Einträge der PWA in einem Google Sheet (Setups, Rückmeldungen, Wartung,
- * Stand, SelfBike-Diagnose, Rad-Ausstattung), holt KI-Tipps von Claude und liefert Daten für Home Assistant.
+ * Stand, SelfBike-Diagnose, Rad-Ausstattung, Käufe), holt KI-Tipps von Claude und liefert Daten für Home Assistant.
  *
  * Zwei Dateien im Apps-Script-Projekt: Code.gs (diese) und Wartung.gs (aus der App erzeugt, rechnet die Fälligkeit).
  *
@@ -17,7 +17,7 @@
  * Neuen Token erzeugen: Funktion tokenErneuern() ausführen (danach App und Home Assistant anpassen).
  */
 
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const NAME_SHEET = 'eMTB-Logbuch';
 const NAME_BELEGE = 'eMTB-Logbuch Belege';
 const STANDARD_MODELL = 'claude-sonnet-5-5';
@@ -48,6 +48,7 @@ function einrichten() {
   blatt_(ss, 'Setups');
   blatt_(ss, 'Rückmeldungen');
   blatt_(ss, 'Wartung');
+  blatt_(ss, 'Käufe');
   const leer = ss.getSheetByName('Tabellenblatt1') || ss.getSheetByName('Sheet1');
   if (leer && ss.getSheets().length > 1) ss.deleteSheet(leer);
 
@@ -166,7 +167,7 @@ function upsert_(records) {
     const neu = [];
     for (const rec of records) {
       if (!rec || !rec.id || !/^[a-z0-9_]{3,40}$/i.test(rec.id)) continue;
-      if (['setup', 'feedback', 'profil', 'wartung', 'stand', 'diagnose', 'rad'].indexOf(rec.typ) < 0) continue;
+      if (['setup', 'feedback', 'profil', 'wartung', 'stand', 'diagnose', 'rad', 'kauf'].indexOf(rec.typ) < 0) continue;
       const zeile = [rec.id, rec.typ, rec.created || '', rec.updated || '', rec.geloescht ? 1 : 0, JSON.stringify(rec.data || {}), rec.lesbar ? JSON.stringify(rec.lesbar) : ''];
       if (index[rec.id] !== undefined) {
         const alt = rows[index[rec.id]];
@@ -196,7 +197,7 @@ function alleRecords_() {
 
 function json_(s) { try { return JSON.parse(s || '{}'); } catch (e) { return {}; } }
 
-/** Baut die Blätter „Setups“, „Rückmeldungen“, „Wartung“ und „Diagnose“ in lesbarer Form neu auf. */
+/** Baut die Blätter „Setups“, „Rückmeldungen“, „Wartung“, „Diagnose“ und „Käufe“ in lesbarer Form neu auf. */
 function lesbareBlaetter_(ss, rows) {
   const bauen = (name, typ) => {
     const sh = blatt_(ss, name);
@@ -219,6 +220,7 @@ function lesbareBlaetter_(ss, rows) {
   bauen('Rückmeldungen', 'feedback');
   bauen('Wartung', 'wartung');
   bauen('Diagnose', 'diagnose');
+  bauen('Käufe', 'kauf');
 }
 
 /* ============================ Home Assistant ============================ */
@@ -301,7 +303,8 @@ function belegSpeichern_(b) {
   const name = String(b.name || 'beleg').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120);
   const typ = String(b.typ || 'Beleg').slice(0, 40);
   const datei = belegOrdner_().createFile(Utilities.newBlob(bytes, mime, name));
-  datei.setDescription('Wartung ' + String(b.wartung_id || '').slice(0, 40) + ' · ' + typ);
+  const ref = String(b.wartung_id || '').slice(0, 40);
+  datei.setDescription((/^k_/.test(ref) ? 'Kauf ' : 'Wartung ') + ref + ' · ' + typ);
   return { id: datei.getId(), url: datei.getUrl(), name: datei.getName(), mime: mime, groesse: bytes.length, typ: typ, hochgeladen: new Date().toISOString() };
 }
 

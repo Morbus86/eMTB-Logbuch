@@ -325,6 +325,7 @@ function viewWartung() {
       <label class="btn sm">Aus SelfBike importieren<input type="file" id="sb-datei" accept=".json,application/json" hidden></label>
       <button class="btn sm primary" data-wact="neu">+ Eintrag</button>
       <button class="btn sm" data-wact="bericht">Bericht / Drucken</button>
+      <button class="btn sm" data-view-go="kaeufe">Käufe &amp; Rechnungen</button>
     </div>
     ${p.uebergabe_datum ? '' : '<p class="warnbox small">Übergabedatum fehlt – ohne Startdatum lassen sich die Zeit-Intervalle nicht berechnen. <button class="btn sm" data-view-go="mehr">Unter „Mehr → Termine“ eintragen</button></p>'}
   </section>
