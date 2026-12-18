@@ -3,7 +3,7 @@
    Daten: lokal (offline) + Google Apps Script (Sheet). KI: Claude über das Apps Script.
    Ausstattung des Rads: rad.js („Mein Rad“). */
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const APP_ID = 'emtb-logbuch'; // Kennung in der Export-Datei
 const APP_IDS_ALT = ['carbon-gurke-setup']; // Kennung von Sicherungen vor 1.5.2 – bleiben importierbar
 const LS = { records: 'emtb.records.v1', queue: 'emtb.queue.v1', settings: 'emtb.settings.v1', meta: 'emtb.meta.v1' };
@@ -923,6 +923,7 @@ function viewMehr() {
   const n = store.queue.length;
   return `<h2 class="pagetitle">Mehr</h2>
   ${radKarte()}
+  ${typeof versicherungKarte === 'function' ? versicherungKarte() : ''}
   <section class="card">
     <header class="card-h"><h3>Backend (Google Apps Script)</h3><span class="sub">Speicher im Google Sheet, KI-Tipps, Home Assistant</span></header>
     <label class="lbl" for="set-url">Web-App-URL</label>

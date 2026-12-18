@@ -436,3 +436,9 @@ details.sbverlauf .timeline { margin-top: 8px; }
   .kposrow .k-artikel { grid-column: auto; }
 }
 .warn-text { color: var(--warn, #e0a84a); }
+
+/* Versicherung (1.8.0) */
+.vers-status { margin: 10px 0 4px; display: grid; gap: 6px; font-size: .9rem; }
+.vers-status li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.vers-status .pill { margin-left: 0; }
+#vers-form a.btn { text-decoration: none; }

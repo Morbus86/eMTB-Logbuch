@@ -1,10 +1,10 @@
 /* Service Worker – App-Shell offline, Fonts gecacht, Apps-Script-Aufrufe nie gecacht */
-const CACHE = 'emtb-v1.7.0';
+const CACHE = 'emtb-v1.8.0';
 /* Nur eigene Caches aufräumen – auf derselben Domain laufen weitere Apps (/julian/ nutzt emtbj-…).
    cgs-… sind die Caches bis 1.5.1. */
 const EIGEN = k => k.startsWith('emtb-') || k.startsWith('cgs-');
 const SHELL = [
-  './', 'index.html', 'styles.css', 'qrcode.js', 'rad.js', 'wartung.js', 'kaeufe.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'qrcode.js', 'rad.js', 'wartung.js', 'kaeufe.js', 'versicherung.js', 'app.js', 'manifest.webmanifest',
   'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'icons/hero.webp', 'icons/hero-900.webp',
 ];

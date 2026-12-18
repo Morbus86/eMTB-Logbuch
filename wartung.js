@@ -380,6 +380,7 @@ function viewBericht() {
     </div>
     <section class="print-sheet">
       <h1>Wartungsprotokoll – ${esc(rad().modell)}</h1>
+      ${f.nurHuk && typeof versicherungBerichtZeile === 'function' ? versicherungBerichtZeile() : ''}
       <p class="small">Stand ${esc(fmtD(new Date()))}${f.von || f.bis ? ` · Zeitraum ${esc(f.von ? fmtTag(f.von) : 'Anfang')} bis ${esc(f.bis ? fmtTag(f.bis) : 'heute')}` : ''}${f.nurHuk ? ' · nur HUK-relevant' : ''}${f.nurWerkstatt ? ' · nur Werkstatt' : ''} · ${liste.length} Einträge</p>
       ${liste.length ? `<table class="ptable">
         <thead><tr><th>Datum</th><th>Arbeit</th><th>Ausgeführt von</th><th>km</th><th>Messwerte</th><th>Kosten</th><th>Belege</th></tr></thead>
@@ -492,6 +493,7 @@ function zeichneWartungEditor() {
         ${boolRow('serviceheft', 'Serviceheft gestempelt', 'Werkstatt-Arbeiten immer eintragen lassen')}
         ${boolRow('huk', 'HUK-relevant (Verschleiß)', 'Rechnung mit Messwert und „Verschleißgrenze erreicht“ nötig')}
         ${boolRow('verschleissgrenze', 'Verschleißgrenze erreicht', 'muss so auf der Rechnung stehen')}
+        <p class="small warn-text" id="w-huk-hinweis" hidden></p>
       </div>
     </section>
     <details class="card fsec" ${messKeys.length || (d.messwerte && Object.values(d.messwerte).some(v => v != null)) ? 'open' : ''}>
@@ -520,6 +522,7 @@ function zeichneWartungEditor() {
   </div>`;
   zeichneBelege();
   pruefeMesswerte();
+  if (typeof hukWartezeitHinweis === 'function') hukWartezeitHinweis();
 }
 function zeichneBelege() {
   const el = $('#belege-liste');
