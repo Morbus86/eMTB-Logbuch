@@ -1,5 +1,5 @@
 /* Service Worker – App-Shell offline, Fonts gecacht, Apps-Script-Aufrufe nie gecacht */
-const CACHE = 'emtb-v1.6.0';
+const CACHE = 'emtb-v1.7.0';
 /* Nur eigene Caches aufräumen – auf derselben Domain laufen weitere Apps (/julian/ nutzt emtbj-…).
    cgs-… sind die Caches bis 1.5.1. */
 const EIGEN = k => k.startsWith('emtb-') || k.startsWith('cgs-');

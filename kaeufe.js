@@ -4,6 +4,8 @@
    Belege liegen wie bei der Wartung im Drive-Ordner „eMTB-Logbuch Belege“ (Upload über das Apps Script).
    „Rechnungen zuordnen“ lädt mehrere PDFs auf einmal hoch und hängt jede an den Kauf, dessen
    Feld „datei“ genau dem Dateinamen entspricht (z. B. „Multicycle Radkauf.pdf“ aus dem OneDrive-Ordner).
+   Seit 1.7.0: Dateien ohne passenden Kauf werden als neuer Kauf angelegt; die KI (Backend „rechnung_lesen“)
+   liest Datum, Händler und Positionen – markiert mit „KI – bitte prüfen“, bis Gregor den Kauf einmal speichert.
    Nutzt die globalen Helfer aus app.js und wartung.js (belegVorbereiten, blobZuBase64, belegLinks, fmtEur …). */
 
 const KAUF_KATEGORIEN = ['Rad', 'Bosch & Licht', 'Anbauteile', 'Diebstahlschutz', 'Werkzeug & Pflege', 'Bekleidung & Tragen', 'Wartung & Reparatur', 'Versand', 'Sonstiges'];
@@ -48,6 +50,7 @@ function kaufKarte(r) {
     <div class="tl-dot"></div>
     <div class="tl-body">
       <div class="tl-h"><span class="tl-date">${esc(fmtTag(d.datum))}</span>
+        ${d.ki_pruefen ? '<span class="badge warn">KI – bitte prüfen</span>' : ''}
         ${(d.belege || []).length ? '' : '<span class="badge warn">Beleg fehlt</span>'}
         ${gwLaeuft ? `<span class="badge ok">Gewährleistung bis ${esc(fmtTag(gw))}</span>` : ''}</div>
       <h3>${esc(kaufTitel(d))} · ${esc(fmtEur(kaufSumme(d)))}</h3>
@@ -81,7 +84,7 @@ function viewKaeufe() {
       <label class="btn sm">Rechnungen zuordnen<input type="file" id="k-dateien" accept="application/pdf,image/*" multiple hidden></label>
       <button class="btn sm ghost" data-view-go="wartung">Zur Wartung</button>
     </div>
-    <p class="small muted">„Rechnungen zuordnen“: mehrere PDFs auf einmal wählen – jede Datei landet beim Kauf mit genau diesem Dateinamen.</p>
+    <p class="small muted">„Rechnungen zuordnen“: eine oder mehrere PDFs oder Fotos wählen. Gibt es schon einen Kauf mit genau diesem Dateinamen, hängt die Datei dort. Sonst legt die App einen neuen Kauf an und die KI liest Datum, Händler und Positionen – du prüfst nur noch.</p>
     ${ui.kupload ? `<p class="small"><span class="spin"></span> ${esc(ui.kupload)}</p>` : ''}
   </section>
   ${a.liste.length ? `<div class="timeline">${a.liste.map(kaufKarte).join('')}</div>` : '<p class="muted small">Noch keine Käufe. Rechnungen per Import (Mehr → Importieren) oder mit „+ Kauf“ eintragen.</p>'}`;
@@ -142,7 +145,9 @@ function zeichneKaufEditor() {
     <section class="card">
       <header class="card-h"><h3>Positionen</h3><span class="sub" id="k-summe">${esc(fmtEur(kaufSumme(d)))}</span></header>
       <div id="k-positionen">${(d.positionen || []).map(posZeile).join('')}</div>
-      <div class="actions sm"><button type="button" class="btn sm" data-kact="pos-neu">+ Position</button></div>
+      <div class="actions sm"><button type="button" class="btn sm" data-kact="pos-neu">+ Position</button>${(d.belege || []).length ? '<button type="button" class="btn sm" data-kact="ki-lesen">Positionen mit KI aus dem Beleg lesen</button>' : ''}</div>
+      ${e.kiLaeuft ? '<p class="small"><span class="spin"></span> KI liest den Beleg …</p>' : ''}
+      ${d.ki_pruefen ? '<p class="small warn-text">Von der KI gelesen – bitte Beträge, Kategorien und „am Rad“ prüfen, dann speichern.</p>' : ''}
       <p class="small muted">Betrag = was du bezahlt hast (nach Rabatt). Listenpreis nur, wenn er abweicht – zählt für die Versicherungssumme. Versand als eigene Position.</p>
     </section>
     <section class="card">
@@ -189,6 +194,7 @@ function speichereKauf() {
   if (!d.haendler) { toast('Bitte den Händler eintragen.', 'err'); return; }
   if (!d.positionen.length) { toast('Bitte mindestens eine Position eintragen.', 'err'); return; }
   if (d.positionen.some(p => p.betrag === null)) { toast('Jede Position braucht einen Betrag (0 bei Gratis-Artikeln).', 'err'); return; }
+  delete d.ki_pruefen;
   const rec = store.records[e.id] || { id: e.id, typ: 'kauf', created: nowIso(), data: {} };
   rec.data = d;
   rec.geloescht = false;
@@ -210,6 +216,52 @@ async function kaufAbbrechen(ziel) {
   return true;
 }
 
+/* ---------- KI: Rechnung lesen (1.7.0) ---------- */
+async function rechnungPerKi(dateiId) {
+  const j = await apiPost({ action: 'rechnung_lesen', datei_id: dateiId }, 180000);
+  return j.rechnung;
+}
+const keinePositionen = d => !(d.positionen || []).some(p => p.artikel || p.betrag !== null);
+function kiInDaten(d, r) {
+  return { ...d,
+    datum: r.datum || d.datum || heuteIso(),
+    haendler: d.haendler || r.haendler || '',
+    rechnung_nr: d.rechnung_nr || r.rechnung_nr || '',
+    positionen: r.positionen && r.positionen.length ? r.positionen : d.positionen,
+    notiz: [d.notiz, r.hinweis ? `KI-Hinweis: ${r.hinweis}` : null].filter(Boolean).join(' · ') || null,
+    ki_pruefen: true };
+}
+async function kaufEditorKi(dateiId) {
+  const e = ui.kedit;
+  if (!e || e.kiLaeuft) return;
+  const d = leseKaufForm();
+  if (!keinePositionen(d) && !confirm('Die vorhandenen Positionen durch die von der KI gelesenen ersetzen?')) return;
+  e.data = d; e.kiLaeuft = true; zeichneKaufEditor();
+  try {
+    const r = await rechnungPerKi(dateiId);
+    if (!ui.kedit) return;
+    ui.kedit.data = kiInDaten({ ...ui.kedit.data, positionen: [] }, r);
+    ui.kedit.dirty = true;
+    toast(`KI hat ${r.positionen.length} Position${r.positionen.length === 1 ? '' : 'en'} gelesen – bitte prüfen`);
+  } catch (x) {
+    toast(`KI konnte den Beleg nicht lesen: ${x.message}`, 'err');
+  } finally {
+    if (ui.kedit) { ui.kedit.kiLaeuft = false; zeichneKaufEditor(); }
+  }
+}
+/* Neuer Kauf aus einer Datei: hochladen, von der KI lesen lassen, anlegen. Gibt die Kauf-ID zurück. */
+async function kaufAusDatei(file) {
+  const id = uid('k');
+  const basis = { datum: heuteIso(), haendler: '', rechnung_nr: '', datei: file.name, gewaehrleistung_bis: null, notiz: null, belege: [], positionen: [] };
+  const b = await kaufBelegHochladen(file, id, basis);
+  basis.belege = [b];
+  let d = basis, kiFehler = null;
+  try { d = kiInDaten(basis, await rechnungPerKi(b.id)); }
+  catch (x) { kiFehler = x.message; d = { ...basis, ki_pruefen: true, notiz: `KI konnte den Beleg nicht lesen (${x.message}) – bitte Positionen eintragen.`, positionen: [{ artikel: '', kategorie: 'Anbauteile', betrag: null, uvp: null, am_rad: false }] }; }
+  putRecord({ id, typ: 'kauf', created: nowIso(), data: d, geloescht: false });
+  return { id, kiFehler };
+}
+
 /* ---------- Upload ---------- */
 async function kaufBelegHochladen(file, kaufId, d) {
   const vorb = await belegVorbereiten(file);
@@ -221,20 +273,26 @@ async function kaufBelegHochladen(file, kaufId, d) {
 }
 async function kaufEditorHochladen(files) {
   if (!backendOk() || !navigator.onLine) { toast('Belege hochladen geht nur mit Verbindung zum Backend.', 'err'); return; }
+  let autoKi = null;
   for (const file of files) {
     ui.kedit.uploads++; zeichneKaufBelege();
     try {
       const b = await kaufBelegHochladen(file, ui.kedit.id, leseKaufForm());
       if (!ui.kedit) return;
       ui.kedit.data = { ...leseKaufForm(), belege: [...(ui.kedit.data.belege || []), b] };
+      const dIn = $('#k-datei');
+      if (dIn && !dIn.value) { dIn.value = file.name; ui.kedit.data.datei = file.name; }
       ui.kedit.neueBelege.push(b.id);
       ui.kedit.dirty = true;
+      autoKi = autoKi || (keinePositionen(ui.kedit.data) ? b.id : null);
     } catch (e) {
       toast(`Upload fehlgeschlagen: ${e.message}`, 'err');
     } finally {
       if (ui.kedit) { ui.kedit.uploads--; zeichneKaufBelege(); }
     }
   }
+  // noch keine Positionen: KI liest den ersten neuen Beleg gleich mit
+  if (autoKi && ui.kedit) await kaufEditorKi(autoKi);
 }
 /* Mehrere Rechnungen auf einmal: Zuordnung über den Dateinamen (Feld „datei“). Bereits angehängte Dateien werden übersprungen. */
 async function rechnungenZuordnen(files) {
@@ -250,7 +308,7 @@ async function rechnungenZuordnen(files) {
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     const ziele = (nachDatei.get(norm(f.name)) || []).filter(r => !(r.data.belege || []).some(b => b.typ === 'Rechnung'));
-    if (!nachDatei.has(norm(f.name))) { fehlt.push(f.name); continue; }
+    if (!nachDatei.has(norm(f.name))) { fehlt.push(f); continue; }
     if (!ziele.length) { schon++; continue; }
     ui.kupload = `Lade ${i + 1} von ${files.length}: ${f.name}`; render();
     try {
@@ -264,12 +322,24 @@ async function rechnungenZuordnen(files) {
       ok++;
     } catch (e) { fehler.push(`${f.name}: ${e.message}`); }
   }
+  // Dateien ohne passenden Kauf: neuen Kauf anlegen, KI liest die Positionen
+  const neu = [];
+  for (let i = 0; i < fehlt.length; i++) {
+    const f = fehlt[i];
+    ui.kupload = `Neuer Kauf ${i + 1} von ${fehlt.length}: ${f.name} – KI liest die Rechnung …`; render();
+    try { neu.push(await kaufAusDatei(f)); }
+    catch (e) { fehler.push(`${f.name}: ${e.message}`); }
+  }
   ui.kupload = null; render();
-  const teile = [`${ok} zugeordnet`];
+  const teile = [];
+  if (ok) teile.push(`${ok} zugeordnet`);
   if (schon) teile.push(`${schon} hatten schon eine Rechnung`);
-  if (fehlt.length) teile.push(`ohne passenden Kauf: ${fehlt.join(', ')}`);
+  if (neu.length) teile.push(`${neu.length} neue${neu.length === 1 ? 'r Kauf' : ' Käufe'} angelegt – bitte prüfen`);
+  if (neu.some(n => n.kiFehler)) teile.push('KI konnte nicht alles lesen');
   if (fehler.length) teile.push(`Fehler: ${fehler.join('; ')}`);
-  toast(teile.join(' · '), fehlt.length || fehler.length ? 'err' : '');
+  toast(teile.join(' · ') || 'Nichts zu tun', fehler.length ? 'err' : '');
+  // genau ein neuer Kauf: direkt zum Prüfen öffnen
+  if (neu.length === 1 && !ok) openKaufEditor(neu[0].id);
 }
 
 /* ---------- Events ---------- */
@@ -281,6 +351,11 @@ document.addEventListener('click', async ev => {
     case 'bearbeiten': openKaufEditor(btn.dataset.id); break;
     case 'abbrechen': await kaufAbbrechen('kaeufe'); break;
     case 'speichern': speichereKauf(); break;
+    case 'ki-lesen': {
+      const b = (ui.kedit.data.belege || []).find(x => x.typ === 'Rechnung') || (ui.kedit.data.belege || [])[0];
+      if (b) await kaufEditorKi(b.id);
+      break;
+    }
     case 'pos-neu': {
       ui.kedit.data = leseKaufForm();
       ui.kedit.data.positionen.push({ artikel: '', kategorie: 'Anbauteile', betrag: null, uvp: null, am_rad: false });

@@ -3,7 +3,7 @@
    Daten: lokal (offline) + Google Apps Script (Sheet). KI: Claude über das Apps Script.
    Ausstattung des Rads: rad.js („Mein Rad“). */
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const APP_ID = 'emtb-logbuch'; // Kennung in der Export-Datei
 const APP_IDS_ALT = ['carbon-gurke-setup']; // Kennung von Sicherungen vor 1.5.2 – bleiben importierbar
 const LS = { records: 'emtb.records.v1', queue: 'emtb.queue.v1', settings: 'emtb.settings.v1', meta: 'emtb.meta.v1' };
