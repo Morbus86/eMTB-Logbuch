@@ -64,3 +64,7 @@ Eigene Kopie des eMTB-Logbuchs für Julians Cube Stereo Hybrid 140 HPC Race 625 
 ## Updates
 
 Julians App ist eine eigene Kopie. Änderungen an Gregors App wandern nicht automatisch mit. Basis ist eMTB-Logbuch 1.5.1, Julians App hat Version 1.0.0, das Backend meldet J-1.0.0.
+
+## Käufe & Rechnungen (App 1.1.0, Backend J-1.1.0, 18.12.2026)
+
+Aus Gregors App 1.7.0 übernommen: Wartung → „Käufe & Rechnungen“ mit Summen je Kategorie und Wert „am Rad“ (Versicherungssumme). Rechnung als PDF oder Foto wählen → die App legt einen Kauf an, die KI liest Datum, Händler und Positionen, dann nur noch prüfen und speichern. Update: `julian/apps-script/Code.gs` im Apps Script „eMTB-Logbuch Julian“ ersetzen, neue Version bereitstellen; Token bleibt.

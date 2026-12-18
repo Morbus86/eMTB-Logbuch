@@ -15,7 +15,7 @@
  * Einmalig im Editor die Funktion einrichten() ausführen.
  */
 
-const VERSION = 'J-1.0.1';
+const VERSION = 'J-1.1.0';
 const STANDARD_MODELL = 'claude-sonnet-5-5';
 const PROPS = PropertiesService.getScriptProperties();
 const KOPF = ['id', 'typ', 'created', 'updated', 'geloescht', 'json', 'lesbar'];
@@ -44,6 +44,7 @@ function einrichten() {
   blatt_(ss, 'Setups');
   blatt_(ss, 'Rückmeldungen');
   blatt_(ss, 'Wartung');
+  blatt_(ss, 'Käufe');
   const leer = ss.getSheetByName('Tabellenblatt1') || ss.getSheetByName('Sheet1');
   if (leer && ss.getSheets().length > 1) ss.deleteSheet(leer);
 
@@ -82,6 +83,7 @@ function doPost(e) {
       case 'upsert': return { gespeichert: upsert_(body.records || []) };
       case 'beleg': return { beleg: belegSpeichern_(body) };
       case 'beleg_loeschen': return { geloescht: belegLoeschen_(body.id) };
+      case 'rechnung_lesen': return rechnungLesen_(body);
       case 'ki': {
         if (!body.nachricht || String(body.nachricht).length > 60000) throw new Error('Nachricht fehlt oder ist zu lang');
         return kiTipp_(String(body.nachricht));
@@ -133,7 +135,7 @@ function upsert_(records) {
     const neu = [];
     for (const rec of records) {
       if (!rec || !rec.id || !/^[a-z0-9_]{3,40}$/i.test(rec.id)) continue;
-      if (['setup', 'feedback', 'profil', 'wartung', 'stand', 'rad'].indexOf(rec.typ) < 0) continue;
+      if (['setup', 'feedback', 'profil', 'wartung', 'stand', 'rad', 'kauf'].indexOf(rec.typ) < 0) continue;
       const zeile = [rec.id, rec.typ, rec.created || '', rec.updated || '', rec.geloescht ? 1 : 0, JSON.stringify(rec.data || {}), rec.lesbar ? JSON.stringify(rec.lesbar) : ''];
       if (index[rec.id] !== undefined) {
         const alt = rows[index[rec.id]];
@@ -185,6 +187,7 @@ function lesbareBlaetter_(ss, rows) {
   bauen('Setups', 'setup');
   bauen('Rückmeldungen', 'feedback');
   bauen('Wartung', 'wartung');
+  bauen('Käufe', 'kauf');
 }
 
 /* ============================ Wartung: Belege ============================ */
@@ -215,8 +218,20 @@ function belegSpeichern_(b) {
   const name = String(b.name || 'beleg').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120);
   const typ = String(b.typ || 'Beleg').slice(0, 40);
   const datei = belegOrdner_().createFile(Utilities.newBlob(bytes, mime, name));
-  datei.setDescription('Wartung ' + String(b.wartung_id || '').slice(0, 40) + ' · ' + typ);
+  const ref = String(b.wartung_id || '').slice(0, 40);
+  datei.setDescription((/^k_/.test(ref) ? 'Kauf ' : 'Wartung ') + ref + ' · ' + typ);
   return { id: datei.getId(), url: datei.getUrl(), name: datei.getName(), mime: mime, groesse: bytes.length, typ: typ, hochgeladen: new Date().toISOString() };
+}
+
+/** Datei aus dem Belege-Ordner holen – andere Drive-Dateien sind tabu. */
+function belegDatei_(id) {
+  const datei = DriveApp.getFileById(String(id));
+  const ordnerId = belegOrdner_().getId();
+  const eltern = datei.getParents();
+  let erlaubt = false;
+  while (eltern.hasNext()) if (eltern.next().getId() === ordnerId) erlaubt = true;
+  if (!erlaubt) throw new Error('Datei liegt nicht im Belege-Ordner');
+  return datei;
 }
 
 function belegLoeschen_(id) {
@@ -328,12 +343,12 @@ function kiTipp_(nachricht) {
   return { tipp: t, modell: j.model || modell_(), tokens: j.usage || null };
 }
 
-function claudeAufruf_(key, messages) {
+function claudeAufruf_(key, messages, system, tools) {
   const payload = {
     model: modell_(),
     max_tokens: 4000,
-    system: SYSTEM_PROMPT,
-    tools: [TOOL],
+    system: system || SYSTEM_PROMPT,
+    tools: tools || [TOOL],
     tool_choice: { type: 'auto' },
     messages: messages,
   };
@@ -362,4 +377,127 @@ function claudeAufruf_(key, messages) {
     throw new Error('Claude-Fehler ' + code + ': ' + msg);
   }
   return j;
+}
+/* ---------- Rechnung lesen (J-1.1.0, aus Gregors Backend 1.7.0) ----------
+   Liest eine Rechnung (PDF oder Foto) aus dem Belege-Ordner mit Claude und liefert Datum, Händler und Positionen
+   für einen neuen Kauf in der App. Die Werte werden danach im Editor geprüft. */
+const KAUF_KATEGORIEN = ['Rad', 'Bosch & Licht', 'Anbauteile', 'Diebstahlschutz', 'Werkzeug & Pflege', 'Bekleidung & Tragen', 'Wartung & Reparatur', 'Versand', 'Sonstiges'];
+const RECHNUNG_PROMPT = [
+  'Du liest Rechnungen, Kassenbons und Bestellbestätigungen rund um Julians E-MTB (Cube Stereo Hybrid 140 HPC, Bosch Performance Line CX) und überträgst sie in sein Logbuch.',
+  '',
+  'REGELN',
+  '- Gib das Ergebnis immer und ausschließlich über das Werkzeug „rechnung“ zurück – kein Text davor oder danach.',
+  '- Eine Position je Artikelzeile. Betrag = Bruttobetrag, den Julian für diese Zeile bezahlt hat (Menge × Einzelpreis, nach Rabatt auf die Zeile). Bei Menge > 1 die Menge in den Artikelnamen schreiben (z. B. „… (2×)“).',
+  '- Versandkosten als eigene Position mit Kategorie „Versand“. Rabatte, Gutscheine oder Aktionsnachlässe, die nicht einer Zeile zugeordnet sind, als eigene Position mit negativem Betrag (Kategorie wie der rabattierte Artikel, sonst „Sonstiges“). Gratis-Artikel mit Betrag 0.',
+  '- Pfand, Zahlungsarten, Zwischensummen und Steuerzeilen sind keine Positionen.',
+  '- Listenpreis (uvp) nur angeben, wenn der Beleg einen höheren Original-, Streich- oder UVP-Preis zeigt; sonst weglassen.',
+  '- Artikelnamen kurz und deutsch: Marke, Modell, wichtige Größe/Farbe. Keine Artikelnummern, außer sie sind die einzige Bezeichnung.',
+  '- Datum = Rechnungs- oder Belegdatum (JJJJ-MM-TT). Händler = Name des Geschäfts, bei Marktplätzen „Amazon (Verkäufer)“.',
+  '- gesamt = Endbetrag laut Beleg. Prüfe, dass die Summe der Positionen dem Endbetrag entspricht; wenn nicht, erkläre kurz in „hinweis“.',
+  '- Etwas nicht lesbar oder unsicher: trotzdem bestmöglich eintragen und in „hinweis“ sagen, was geprüft werden muss.',
+  '',
+  'KATEGORIEN',
+  '- Rad: das Fahrrad selbst.',
+  '- Bosch & Licht: Display, Fernbedienung, Akku, Ladegerät, ConnectModule, Lampen, Lichtkabel, Einbau-Arbeit daran.',
+  '- Anbauteile: Teile, die ans Rad kommen – Pedale, Ständer, Schutzbleche, Klingel, Flaschenhalter, Griffe, Sattel, Schläuche, Reifen, Reflektoren, Rahmenschutz.',
+  '- Diebstahlschutz: Schlösser, Schlosshalter, Codierung, GPS-Tracker.',
+  '- Werkzeug & Pflege: Werkzeug, Pumpen, Montageständer, Kettenschlösser, Öl, Reiniger, Dichtmilch, Kabel, Ersatzteile für unterwegs.',
+  '- Bekleidung & Tragen: Helm, Kleidung, Handschuhe, Taschen, Rucksäcke.',
+  '- Wartung & Reparatur: Werkstattarbeit, Inspektion, Verschleißteile, die die Werkstatt einbaut.',
+  '- Versand: Versand- und Verpackungskosten.',
+  '- Sonstiges: alles andere.',
+  '',
+  'AM RAD (am_rad)',
+  '- true nur für Teile, die fest am Rad verbaut sind und mit ihm gestohlen würden (Grundlage der Versicherungssumme): Rad, Display, Lampen, Pedale, Ständer, Schutzbleche, Klingel, Flaschenhalter-Basis, Schlosshalter, Reflektoren.',
+  '- false für Ersatzteile zum Mitnehmen (z. B. Ersatzschlauch, Kettenschloss), Werkzeug, Pflege, Kleidung, Taschen, Schlösser, Versand und Arbeitslohn.',
+].join('\n');
+
+const RECHNUNG_TOOL = {
+  name: 'rechnung',
+  description: 'Gelesene Rechnung für das Logbuch.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      datum: { type: 'string', description: 'Rechnungs- oder Belegdatum, JJJJ-MM-TT' },
+      haendler: { type: 'string', description: 'Händler bzw. Geschäft' },
+      rechnung_nr: { type: 'string', description: 'Rechnungs- oder Belegnummer, falls vorhanden' },
+      positionen: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            artikel: { type: 'string' },
+            kategorie: { type: 'string', enum: KAUF_KATEGORIEN },
+            betrag: { type: 'number', description: 'Bruttobetrag in Euro (negativ bei Rabatt)' },
+            uvp: { type: 'number', description: 'Nur bei höherem Listen-/Streichpreis auf dem Beleg' },
+            am_rad: { type: 'boolean' },
+          },
+          required: ['artikel', 'kategorie', 'betrag', 'am_rad'],
+        },
+      },
+      gesamt: { type: 'number', description: 'Endbetrag laut Beleg in Euro' },
+      hinweis: { type: 'string', description: 'Was geprüft werden sollte – sonst weglassen' },
+    },
+    required: ['datum', 'haendler', 'positionen', 'gesamt'],
+  },
+};
+
+function rechnungLesen_(b) {
+  const key = PROPS.getProperty('ANTHROPIC_API_KEY');
+  if (!key) throw new Error('Kein Claude-API-Key im Apps Script hinterlegt (Skripteigenschaft ANTHROPIC_API_KEY)');
+  if (!b.datei_id) throw new Error('datei_id fehlt');
+  const datei = belegDatei_(b.datei_id);
+  const mime = datei.getMimeType();
+  const blob = datei.getBlob();
+  const groesse = blob.getBytes().length;
+  let block;
+  if (mime === 'application/pdf') {
+    if (groesse > 30 * 1024 * 1024) throw new Error('PDF zu groß zum Lesen (max. 30 MB)');
+    block = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Utilities.base64Encode(blob.getBytes()) } };
+  } else if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].indexOf(mime) >= 0) {
+    if (groesse > 5 * 1024 * 1024) throw new Error('Foto zu groß zum Lesen (max. 5 MB)');
+    block = { type: 'image', source: { type: 'base64', media_type: mime, data: Utilities.base64Encode(blob.getBytes()) } };
+  } else {
+    throw new Error('Dieses Dateiformat kann die KI nicht lesen (' + mime + ') – bitte als PDF oder JPG speichern');
+  }
+  const messages = [{ role: 'user', content: [block, { type: 'text', text: 'Lies diesen Beleg (Dateiname: ' + datei.getName() + ') und gib ihn über das Werkzeug „rechnung“ zurück.' }] }];
+  let j = claudeAufruf_(key, messages, RECHNUNG_PROMPT, [RECHNUNG_TOOL]);
+  let tb = (j.content || []).find(x => x.type === 'tool_use' && x.name === RECHNUNG_TOOL.name);
+  if (!tb) {
+    messages.push({ role: 'assistant', content: j.content || [] });
+    messages.push({ role: 'user', content: 'Bitte gib die Rechnung jetzt ausschließlich über das Werkzeug „rechnung“ zurück.' });
+    j = claudeAufruf_(key, messages, RECHNUNG_PROMPT, [RECHNUNG_TOOL]);
+    tb = (j.content || []).find(x => x.type === 'tool_use' && x.name === RECHNUNG_TOOL.name);
+  }
+  if (!tb) throw new Error('Claude konnte die Rechnung nicht lesen');
+  return { rechnung: rechnungNormalisieren_(tb.input || {}), modell: j.model || modell_(), tokens: j.usage || null };
+}
+
+function rechnungNormalisieren_(r) {
+  const zahl = v => { const n = typeof v === 'number' ? v : parseFloat(String(v || '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
+  const positionen = (Array.isArray(r.positionen) ? r.positionen : []).slice(0, 60).map(p => {
+    const uvp = zahl(p.uvp);
+    const betrag = zahl(p.betrag) || 0;
+    return {
+      artikel: String(p.artikel || '').trim().slice(0, 160) || 'Artikel',
+      kategorie: KAUF_KATEGORIEN.indexOf(p.kategorie) >= 0 ? p.kategorie : 'Sonstiges',
+      betrag: betrag,
+      uvp: uvp !== null && uvp > betrag ? uvp : null,
+      am_rad: p.am_rad === true,
+    };
+  });
+  const summe = Math.round(positionen.reduce((s, p) => s + p.betrag, 0) * 100) / 100;
+  const gesamt = zahl(r.gesamt);
+  const hinweise = [];
+  if (r.hinweis) hinweise.push(String(r.hinweis).trim());
+  if (gesamt !== null && Math.abs(gesamt - summe) > 0.01) hinweise.push('Summe der Positionen (' + summe.toFixed(2).replace('.', ',') + ' €) weicht vom Endbetrag (' + gesamt.toFixed(2).replace('.', ',') + ' €) ab.');
+  const datum = /^\d{4}-\d{2}-\d{2}$/.test(String(r.datum || '')) ? String(r.datum) : null;
+  return {
+    datum: datum,
+    haendler: String(r.haendler || '').trim().slice(0, 100),
+    rechnung_nr: String(r.rechnung_nr || '').trim().slice(0, 60),
+    positionen: positionen,
+    gesamt: gesamt,
+    hinweis: hinweise.join(' ').slice(0, 600) || null,
+  };
 }

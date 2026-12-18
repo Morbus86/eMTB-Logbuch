@@ -1,8 +1,8 @@
 /* Service Worker (Julian, Scope /julian/) – App-Shell offline, Fonts gecacht, Apps-Script-Aufrufe nie gecacht */
-const CACHE = 'emtbj-v1.0.0';
+const CACHE = 'emtbj-v1.1.0';
 const PREFIX = 'emtbj-'; // nur eigene Caches aufräumen – Gregors App liegt auf derselben Domain
 const SHELL = [
-  './', 'index.html', 'styles.css', 'qrcode.js', 'rad.js', 'wartung.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'qrcode.js', 'rad.js', 'wartung.js', 'kaeufe.js', 'app.js', 'manifest.webmanifest',
   'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'icons/hero.webp', 'icons/hero-900.webp',
 ];

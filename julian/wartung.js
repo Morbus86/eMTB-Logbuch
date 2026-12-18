@@ -334,6 +334,7 @@ function viewWartung() {
       <button class="btn sm" data-wact="stand-form">Stand eintragen</button>
       <button class="btn sm primary" data-wact="neu">+ Eintrag</button>
       <button class="btn sm" data-wact="bericht">Bericht / Drucken</button>
+      <button class="btn sm" data-view-go="kaeufe">Käufe &amp; Rechnungen</button>
     </div>
     ${p.uebergabe_datum && p.start_km != null ? '' : '<p class="warnbox small">Für die Fälligkeiten fehlen Start der Wartungsplanung und/oder km-Stand beim Start. Ohne sie gelten alle Intervalle ab 0 km und sind bei einem gefahrenen Rad sofort fällig. <button class="btn sm" data-view-go="mehr">Unter „Mehr → Profil“ eintragen</button></p>'}
   </section>

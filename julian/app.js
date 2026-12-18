@@ -4,7 +4,7 @@
    Daten: lokal (offline) + eigenes Google Apps Script (julian/apps-script/Code.gs). KI: Claude über das Apps Script.
    Kein Home Assistant, kein Telegram, kein SelfBike-Import. Ausstattung des Rads: rad.js („Mein Rad“). */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const APP_BASIS = '1.5.1'; // Stand von Gregors eMTB-Logbuch, aus dem diese Kopie stammt
 const APP_ID = 'emtb-logbuch-julian'; // Kennung in der Export-Datei
 /* Eigene Schlüssel: Gregors App liegt auf derselben Domain und nutzt emtb.* */
@@ -367,7 +367,7 @@ async function sync() {
   try {
     if (store.queue.length) {
       const ids = [...store.queue];
-      const lesbarFuer = r => r.typ === 'setup' ? lesbar(r) : r.typ === 'feedback' ? lesbarFeedback(r) : r.typ === 'wartung' ? lesbarWartung(r) : null;
+      const lesbarFuer = r => r.typ === 'setup' ? lesbar(r) : r.typ === 'feedback' ? lesbarFeedback(r) : r.typ === 'wartung' ? lesbarWartung(r) : r.typ === 'kauf' ? lesbarKauf(r) : null;
       const recs = ids.map(id => store.records[id]).filter(Boolean).map(r => ({ ...r, lesbar: lesbarFuer(r) }));
       const sent = new Map(recs.map(r => [r.id, r.updated]));
       await apiPost({ action: 'upsert', records: recs });
@@ -389,7 +389,7 @@ async function sync() {
     ui.syncing = false;
     persist();
     updateStatus();
-    if (['aktiv', 'verlauf', 'mehr', 'wartung', 'bericht'].includes(ui.view)) render();
+    if (['aktiv', 'verlauf', 'mehr', 'wartung', 'bericht', 'kaeufe'].includes(ui.view)) render();
   }
 }
 
@@ -662,15 +662,16 @@ function render() {
   wartungsplanAktualisieren(); // Grenzwerte und Aufgaben hängen an „Mein Rad“
   const bs = $('.brand-s');
   if (bs) bs.textContent = rad().modell.replace(/^Cube /, '');
-  const navView = { editor: 'aktiv', 'wartung-edit': 'wartung', bericht: 'wartung' }[ui.view] || ui.view;
+  const navView = { editor: 'aktiv', 'wartung-edit': 'wartung', bericht: 'wartung', kaeufe: 'wartung', 'kauf-edit': 'wartung' }[ui.view] || ui.view;
   $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.view === navView));
-  document.body.classList.toggle('editing', ui.view === 'editor' || ui.view === 'wartung-edit');
+  document.body.classList.toggle('editing', ui.view === 'editor' || ui.view === 'wartung-edit' || ui.view === 'kauf-edit');
   const v = $('#view');
-  if (ui.view === 'editor' || ui.view === 'wartung-edit') return; // Editoren rendern sich selbst, damit Eingaben nicht verloren gehen
+  if (ui.view === 'editor' || ui.view === 'wartung-edit' || ui.view === 'kauf-edit') return; // Editoren rendern sich selbst, damit Eingaben nicht verloren gehen
   if (ui.view === 'aktiv') v.innerHTML = viewAktiv();
   else if (ui.view === 'ki') v.innerHTML = viewKi();
   else if (ui.view === 'wartung') v.innerHTML = viewWartung();
   else if (ui.view === 'bericht') v.innerHTML = viewBericht();
+  else if (ui.view === 'kaeufe') v.innerHTML = viewKaeufe();
   else if (ui.view === 'verlauf') v.innerHTML = viewVerlauf();
   else if (ui.view === 'mehr') v.innerHTML = viewMehr();
   updateStatus();
@@ -1091,6 +1092,7 @@ function toast(msg, typ = '') {
    ========================================================= */
 function goto(view) {
   if (ui.view === 'wartung-edit') { wartungAbbrechen(view); return; }
+  if (ui.view === 'kauf-edit') { kaufAbbrechen(view); return; }
   if (ui.view === 'editor' && ui.editor && ui.editor.dirty && !confirm('Änderungen im Editor verwerfen?')) return;
   if (ui.view === 'editor') ui.editor = null;
   ui.view = view;
@@ -1285,7 +1287,7 @@ document.addEventListener('change', async ev => {
       const recs = Array.isArray(j.records) ? j.records : [];
       let n = 0;
       for (const r of recs) {
-        if (!r || !r.id || !['setup', 'feedback', 'profil', 'wartung', 'stand', 'rad'].includes(r.typ)) continue;
+        if (!r || !r.id || !['setup', 'feedback', 'profil', 'wartung', 'stand', 'rad', 'kauf'].includes(r.typ)) continue;
         const lokal = store.records[r.id];
         if (!lokal || (r.updated || '') > (lokal.updated || '')) { store.records[r.id] = migriere(r); if (!store.queue.includes(r.id)) store.queue.push(r.id); n++; }
       }
